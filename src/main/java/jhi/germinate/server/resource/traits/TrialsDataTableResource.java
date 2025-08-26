@@ -28,7 +28,6 @@ import static jhi.germinate.server.database.codegen.tables.Groups.*;
 public class TrialsDataTableResource extends TrialsDataBaseResource
 {
 	@POST
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public PaginatedResult<List<ViewTableTrialsData>> postTrialsDataTable(SubsettedDatasetRequest request)
@@ -42,7 +41,7 @@ public class TrialsDataTableResource extends TrialsDataBaseResource
 
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
 
-		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, "trials", request.getDatasetIds(), true);
+		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, userDetails, "trials", request.getDatasetIds(), true);
 		if (CollectionUtils.isEmpty(requestedIds))
 			return new PaginatedResult<>(new ArrayList<>(), 0);
 
@@ -70,14 +69,14 @@ public class TrialsDataTableResource extends TrialsDataBaseResource
 
 			// Handle requested germplasm ids or group ids
 			Set<Integer> germplasmIds = new HashSet<>();
-			if (!CollectionUtils.isEmpty(request.getyGroupIds()))
-				germplasmIds.addAll(context.select(GROUPMEMBERS.FOREIGN_ID).from(GROUPMEMBERS).leftJoin(GROUPS).on(GROUPS.GROUPTYPE_ID.eq(3).and(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID))).where(GROUPS.ID.in(request.getyGroupIds())).fetchInto(Integer.class));
-			if (!CollectionUtils.isEmpty(request.getyIds()))
-				germplasmIds.addAll(Arrays.asList(request.getyIds()));
+			if (!CollectionUtils.isEmpty(request.getYGroupIds()))
+				germplasmIds.addAll(context.select(GROUPMEMBERS.FOREIGN_ID).from(GROUPMEMBERS).leftJoin(GROUPS).on(GROUPS.GROUPTYPE_ID.eq(3).and(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID))).where(GROUPS.ID.in(request.getYGroupIds())).fetchInto(Integer.class));
+			if (!CollectionUtils.isEmpty(request.getYIds()))
+				germplasmIds.addAll(Arrays.asList(request.getYIds()));
 			if (!CollectionUtils.isEmpty(germplasmIds))
 				from.where(DSL.field(TrialsDataBaseResource.GERMPLASM_ID, Integer.class).in(germplasmIds));
-			if (!CollectionUtils.isEmpty(request.getxIds()))
-				from.where(DSL.field(TrialsDataBaseResource.TRAIT_ID, Integer.class).in(request.getxIds()));
+			if (!CollectionUtils.isEmpty(request.getXIds()))
+				from.where(DSL.field(TrialsDataBaseResource.TRAIT_ID, Integer.class).in(request.getXIds()));
 
 			// Filter here!
 			where(from, filters);
@@ -101,7 +100,6 @@ public class TrialsDataTableResource extends TrialsDataBaseResource
 
 	@POST
 	@Path("/ids")
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public PaginatedResult<List<Integer>> postTrialsDataTableIds(PaginatedDatasetRequest request)
@@ -113,7 +111,7 @@ public class TrialsDataTableResource extends TrialsDataBaseResource
 			return null;
 		}
 
-		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, "trials", request.getDatasetIds(), true);
+		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), "trials", request.getDatasetIds(), true);
 
 		if (CollectionUtils.isEmpty(requestedIds))
 			return new PaginatedResult<>(new ArrayList<>(), 0);
@@ -142,13 +140,12 @@ public class TrialsDataTableResource extends TrialsDataBaseResource
 
 	@POST
 	@Path("/export")
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces("application/zip")
 	public Response postTrialsDataTableExport(DatasetExportRequest request)
 		throws IOException, SQLException
 	{
-		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, "trials", request.getDatasetIds(), true);
+		List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), "trials", request.getDatasetIds(), true);
 		if (CollectionUtils.isEmpty(requestedIds))
 		{
 			resp.sendError(Response.Status.NOT_FOUND.getStatusCode());

@@ -32,7 +32,6 @@ import static jhi.germinate.server.database.codegen.tables.Datasetaccesslogs.*;
 public class DatasetExportPedigreeResource extends ContextResource
 {
 	@POST
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public List<AsyncExportResult> postJson(PedigreeRequest request)
@@ -46,7 +45,7 @@ public class DatasetExportPedigreeResource extends ContextResource
 
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
 
-		List<Integer> datasetIds = AuthorizationFilter.restrictDatasetIds(req, "pedigree", request.getDatasetIds(), true);
+		List<Integer> datasetIds = AuthorizationFilter.restrictDatasetIds(req, userDetails, "pedigree", request.getDatasetIds(), true);
 
 		if (datasetIds.size() < 1)
 			return new ArrayList<>();
@@ -79,10 +78,10 @@ public class DatasetExportPedigreeResource extends ContextResource
 				dbJob.setDatatype(DataExportJobsDatatype.pedigree);
 				dbJob.setJobConfig(new ExportJobDetails()
 					.setBaseFolder(PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL))
-					.setxIds(request.getxIds())
-					.setxGroupIds(request.getxGroupIds())
-					.setyIds(request.getyIds())
-					.setyGroupIds(request.getyGroupIds())
+					.setXIds(request.getXIds())
+					.setXGroupIds(request.getXGroupIds())
+					.setYIds(request.getYIds())
+					.setYGroupIds(request.getYGroupIds())
 					.setExportParams(request.getIncludeAttributes() ? new String[]{"includeAttributes"} : null));
 				dbJob.setStatus(DataExportJobsStatus.waiting);
 				if (userDetails.getId() != -1000)

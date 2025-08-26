@@ -36,13 +36,12 @@ public class PedigreeResource extends ExportResource
 {
 	@Path("/table")
 	@POST
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public PaginatedResult<List<ViewTablePedigrees>> postPedigreeTable(PaginatedRequest request)
 		throws SQLException
 	{
-		List<Integer> datasets = AuthorizationFilter.getDatasetIds(req, "pedigree", true);
+		List<Integer> datasets = AuthorizationFilter.getDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), "pedigree", true);
 		if (CollectionUtils.isEmpty(datasets))
 			return new PaginatedResult<>(new ArrayList<>(), 0);
 
@@ -73,7 +72,6 @@ public class PedigreeResource extends ExportResource
 
 	@POST
 	@Path("/export")
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces("application/zip")
 	public Response postPedigreeTableExport(ExportRequest request)
@@ -93,7 +91,7 @@ public class PedigreeResource extends ExportResource
 			return null;
 		}
 
-		List<Integer> datasets = AuthorizationFilter.getDatasetIds(req, "pedigree", true);
+		List<Integer> datasets = AuthorizationFilter.getDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), "pedigree", true);
 
 		if (CollectionUtils.isEmpty(datasets))
 		{
@@ -188,7 +186,7 @@ public class PedigreeResource extends ExportResource
 		bw.write("# heliumInput = PEDIGREE" + CRLF);
 		bw.write("LineName\tParent\tParentType" + CRLF);
 
-		if (CollectionUtils.isEmpty(request.getyGroupIds()) && CollectionUtils.isEmpty(request.getyIds()))
+		if (CollectionUtils.isEmpty(request.getYGroupIds()) && CollectionUtils.isEmpty(request.getYIds()))
 		{
 			if (down.size() < 1)
 				throw new GerminateException(Response.Status.NOT_FOUND);
@@ -204,12 +202,12 @@ public class PedigreeResource extends ExportResource
 																					.where(PEDIGREES.GERMINATEBASE_ID.eq(GERMINATEBASE.ID)
 																													 .or(PEDIGREES.PARENT_ID.eq(GERMINATEBASE.ID)))));
 
-			if (!CollectionUtils.isEmpty(request.getyIds()))
-				step.and(GERMINATEBASE.ID.in(request.getyIds()));
-			if (!CollectionUtils.isEmpty(request.getyGroupIds()))
+			if (!CollectionUtils.isEmpty(request.getYIds()))
+				step.and(GERMINATEBASE.ID.in(request.getYIds()));
+			if (!CollectionUtils.isEmpty(request.getYGroupIds()))
 				step.and(DSL.exists(DSL.selectOne()
 									   .from(GROUPMEMBERS)
-									   .where(GROUPMEMBERS.GROUP_ID.in(request.getyGroupIds())
+									   .where(GROUPMEMBERS.GROUP_ID.in(request.getYGroupIds())
 																   .and(GROUPMEMBERS.FOREIGN_ID.eq(GERMINATEBASE.ID)))));
 
 			List<String> requestedNames = step.orderBy(GERMINATEBASE.NAME)

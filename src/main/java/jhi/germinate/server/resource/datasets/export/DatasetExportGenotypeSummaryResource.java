@@ -30,7 +30,6 @@ import static jhi.germinate.server.database.codegen.tables.Groupmembers.*;
 public class DatasetExportGenotypeSummaryResource extends BaseResource
 {
 	@POST
-	@NeedsDatasets
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public PaginatedResult<List<ViewTableDatasets>> postJson(SubsettedDatasetRequest request)
@@ -43,7 +42,7 @@ public class DatasetExportGenotypeSummaryResource extends BaseResource
 		}
 
 
-		List<Integer> datasetIds = AuthorizationFilter.restrictDatasetIds(req, "genotype", request.getDatasetIds(), true);
+		List<Integer> datasetIds = AuthorizationFilter.restrictDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), "genotype", request.getDatasetIds(), true);
 
 		if (CollectionUtils.isEmpty(datasetIds))
 			return new PaginatedResult<>(new ArrayList<>(), 0);
@@ -58,17 +57,17 @@ public class DatasetExportGenotypeSummaryResource extends BaseResource
 																	  .where(DATASETMEMBERS.DATASET_ID.eq(DATASETS.ID))
 																	  .and(DATASETMEMBERS.DATASETMEMBERTYPE_ID.eq(2));
 			Field<?> germplasm;
-			if (CollectionUtils.isEmpty(request.getyIds()) && CollectionUtils.isEmpty(request.getyGroupIds()))
+			if (CollectionUtils.isEmpty(request.getYIds()) && CollectionUtils.isEmpty(request.getYGroupIds()))
 			{
 				germplasm = germplasmQuery.asField("data_object_count");
 			}
 			else
 			{
-				germplasm = germplasmQuery.and(DATASETMEMBERS.FOREIGN_ID.in(request.getyIds())
+				germplasm = germplasmQuery.and(DATASETMEMBERS.FOREIGN_ID.in(request.getYIds())
 																		.orExists(DSL.selectOne()
 																					 .from(GROUPMEMBERS)
 																					 .where(GROUPMEMBERS.FOREIGN_ID.eq(DATASETMEMBERS.FOREIGN_ID))
-																					 .and(GROUPMEMBERS.GROUP_ID.in(request.getyGroupIds()))))
+																					 .and(GROUPMEMBERS.GROUP_ID.in(request.getYGroupIds()))))
 										  .asField("data_object_count");
 			}
 
@@ -78,17 +77,17 @@ public class DatasetExportGenotypeSummaryResource extends BaseResource
 																   .where(DATASETMEMBERS.DATASET_ID.eq(DATASETS.ID))
 																   .and(DATASETMEMBERS.DATASETMEMBERTYPE_ID.eq(1));
 			Field<?> markers;
-			if (CollectionUtils.isEmpty(request.getxIds()) && CollectionUtils.isEmpty(request.getxGroupIds()))
+			if (CollectionUtils.isEmpty(request.getXIds()) && CollectionUtils.isEmpty(request.getXGroupIds()))
 			{
 				markers = markerQuery.asField("data_point_count");
 			}
 			else
 			{
-				markers = markerQuery.and(DATASETMEMBERS.FOREIGN_ID.in(request.getxIds())
+				markers = markerQuery.and(DATASETMEMBERS.FOREIGN_ID.in(request.getXIds())
 																   .orExists(DSL.selectOne()
 																				.from(GROUPMEMBERS)
 																				.where(GROUPMEMBERS.FOREIGN_ID.eq(DATASETMEMBERS.FOREIGN_ID))
-																				.and(GROUPMEMBERS.GROUP_ID.in(request.getxGroupIds()))))
+																				.and(GROUPMEMBERS.GROUP_ID.in(request.getXGroupIds()))))
 									 .asField("data_point_count");
 			}
 

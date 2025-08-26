@@ -139,6 +139,7 @@ public class PropertyWatcher
 			GatekeeperClient.init(get(ServerProperty.GATEKEEPER_URL), get(ServerProperty.GATEKEEPER_USERNAME), get(ServerProperty.GATEKEEPER_PASSWORD));
 			GenesysClient.init(get(ServerProperty.GENESYS_URL), get(ServerProperty.GENESYS_CLIENT_ID), get(ServerProperty.GENESYS_CLIENT_SECRET));
 			TokenResource.SALT = getInteger(ServerProperty.BCRYPT_SALT);
+			AuthorizationFilter.refreshUserDatasetInfo();
 		}
 	}
 
@@ -320,6 +321,23 @@ public class PropertyWatcher
 		{
 			return null;
 		}
+	}
+
+	/**
+	 * Reads an {@link Double} property from the .properties file
+	 *
+	 * @param property The property to readAll
+	 * @param fallback The fallback value in case no value is defined
+	 * @return The {@link Double} property
+	 */
+	public static Double getDouble(ServerProperty property, double fallback)
+	{
+		String value = get(property);
+
+		if (StringUtils.isEmpty(value))
+			return fallback;
+		else
+			return Double.parseDouble(value);
 	}
 
 	/**
