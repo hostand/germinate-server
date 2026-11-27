@@ -186,7 +186,8 @@ public class DataImportRunner
 			case groups:
 				return GroupImporterCommand.CMD_ARGS;
 			case climate:
-				return ClimateImporterCommand.CMD_ARGS;
+				// COUSIN: the climate import with the constraints of the climates
+				return CousinClimateImporterCommand.CMD_ARGS;
 			case images:
 				return ImageImporterCommand.CMD_ARGS;
 			case shapefile:

@@ -37,21 +37,10 @@ public class Germinate extends ResourceConfig
 	{
 		PropertyWatcher.initialize();
 
-		boolean brapiEnabled = PropertyWatcher.getBoolean(ServerProperty.BRAPI_ENABLED);
-
-		if (brapiEnabled)
-		{
-			// Include the BrAPI package
-			packages("jhi.germinate.server", "jhi.germinate.brapi.server");
-
-			// And initialise the BrAPI code
-			new Brapi(PropertyWatcher.get(ServerProperty.GERMINATE_CLIENT_URL), "/brapi/v2", PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL) + "/data/genotypes/");
-		}
-		else
-		{
-			// Otherwise, just load the main stuff
-			packages("jhi.germinate.server");
-		}
+		// COUSIN: BrAPI always loaded; BrapiToggleFilter answers "not found" to its calls while it is disabled in the
+		// settings, so switching it on or off is used at once (before: read once here, a restart needed)
+		packages("jhi.germinate.server", "jhi.germinate.brapi.server");
+		new Brapi(PropertyWatcher.get(ServerProperty.GERMINATE_CLIENT_URL), "/brapi/v2", PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL) + "/data/genotypes/");
 
 		register(MultiPartFeature.class);
 	}

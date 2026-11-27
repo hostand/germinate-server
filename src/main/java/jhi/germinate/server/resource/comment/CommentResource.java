@@ -75,9 +75,11 @@ public class CommentResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+			// COUSIN: its author, or an administrator (any comment)
+			boolean admin = userDetails != null && userDetails.isAtLeast(UserType.ADMIN);
 			CommentsRecord dbRecord = context.selectFrom(COMMENTS)
 											 .where(COMMENTS.ID.eq(commentId))
-											 .and(COMMENTS.USER_ID.eq(userDetails.getId()))
+											 .and(admin ? org.jooq.impl.DSL.trueCondition() : COMMENTS.USER_ID.eq(userDetails.getId()))
 											 .fetchAnyInto(CommentsRecord.class);
 
 			// If it's null, then the id doesn't exist or the user doesn't have access

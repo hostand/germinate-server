@@ -372,10 +372,17 @@ public class ImageResource
 
 				File file;
 
-				if (StringUtils.isEmpty(size) || size.equals("large"))
+				// COUSIN: no thumbnail (a format the thumbnails cannot read, e.g. a WebP image named .png): the image itself
+				// instead of an error
+				if (StringUtils.isEmpty(size) || size.equals("large") || !small.exists())
 					file = large;
 				else
 					file = small;
+
+				// COUSIN: the type of the image by its content when its name says otherwise (e.g. WebP named .png)
+				String sniffed = sniffMediaType(file);
+				if (sniffed != null)
+					mediaType = sniffed;
 
 				try
 				{
@@ -404,6 +411,35 @@ public class ImageResource
 			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
 			return null;
 		}
+	}
+
+	/**
+	 * COUSIN: the media type of an image by its first bytes (JPEG, PNG, GIF, WebP); null when not one of them (the type
+	 * by the name of the file is kept).
+	 */
+	static String sniffMediaType(File file)
+	{
+		byte[] head = new byte[12];
+		try (InputStream is = new FileInputStream(file))
+		{
+			int read = is.read(head);
+			if (read < 12)
+				return null;
+		}
+		catch (IOException e)
+		{
+			return null;
+		}
+
+		if ((head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8)
+			return "image/jpeg";
+		if ((head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G')
+			return "image/png";
+		if (head[0] == 'G' && head[1] == 'I' && head[2] == 'F')
+			return "image/gif";
+		if (head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F' && head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P')
+			return "image/webp";
+		return null;
 	}
 
 	public enum ImageType

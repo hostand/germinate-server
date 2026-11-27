@@ -1,6 +1,7 @@
 package jhi.germinate.server.resource.climates;
 
 import jhi.germinate.resource.DatasetRequest;
+import jhi.germinate.resource.ViewTableClimatesWithRestrictions;
 import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.enums.MapoverlaysReferenceTable;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableClimates;
@@ -37,7 +38,7 @@ public class DatasetClimateResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public List<ViewTableClimates> getJson(DatasetRequest request)
+	public List<ViewTableClimatesWithRestrictions> getJson(DatasetRequest request)
 		throws IOException, SQLException
 	{
 		if (request == null)
@@ -54,7 +55,7 @@ public class DatasetClimateResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			return context.select(
+			return ViewTableClimatesWithRestrictions.of(context.select(
 				CLIMATES.ID.as(VIEW_TABLE_CLIMATES.CLIMATE_ID.getName()),
 				CLIMATES.NAME.as(VIEW_TABLE_CLIMATES.CLIMATE_NAME.getName()),
 				CLIMATES.SHORT_NAME.as(VIEW_TABLE_CLIMATES.CLIMATE_NAME_SHORT.getName()),
@@ -65,7 +66,9 @@ public class DatasetClimateResource
 				UNITS.UNIT_DESCRIPTION.as(VIEW_TABLE_CLIMATES.UNIT_DESCRIPTION.getName()),
 				UNITS.UNIT_ABBREVIATION.as(VIEW_TABLE_CLIMATES.UNIT_ABBREVIATION.getName()),
 				DSL.selectCount().from(MAPOVERLAYS).where(MAPOVERLAYS.REFERENCE_TABLE.eq(MapoverlaysReferenceTable.climates)).and(MAPOVERLAYS.FOREIGN_ID.eq(CLIMATES.ID)).asField(VIEW_TABLE_CLIMATES.OVERLAYS.getName()),
-				DSL.zero().as(VIEW_TABLE_CLIMATES.COUNT.getName())
+				DSL.zero().as(VIEW_TABLE_CLIMATES.COUNT.getName()),
+				// COUSIN: the constraints of the climate (as those of a trait)
+				DSL.field(DSL.name("climates", "restrictions")).as("climate_restrictions")
 			)
 						  .from(CLIMATES.leftJoin(UNITS).on(CLIMATES.UNIT_ID.eq(UNITS.ID)))
 						  .where(DSL.exists(DSL.selectOne().from(CLIMATEDATA)
@@ -73,7 +76,7 @@ public class DatasetClimateResource
 											   .and(CLIMATEDATA.CLIMATE_ID.eq(CLIMATES.ID))
 											   .limit(1)))
 						  .orderBy(CLIMATES.NAME)
-						  .fetchInto(ViewTableClimates.class);
+						  .fetch());
 		}
 	}
 }

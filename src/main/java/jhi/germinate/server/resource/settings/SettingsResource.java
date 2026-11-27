@@ -29,6 +29,9 @@ public class SettingsResource
 	@Context
 	protected HttpServletResponse resp;
 
+	@Context
+	protected jakarta.servlet.ServletContext servletContext;
+
 	@GET
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
@@ -93,6 +96,11 @@ public class SettingsResource
 					.setPlausibleApiHost(PropertyWatcher.get(ServerProperty.PLAUSIBLE_API_HOST))
 					.setPlausibleHashMode(PropertyWatcher.getBoolean(ServerProperty.PLAUSIBLE_HASH_MODE))
 					.setPlausibleDomain(PropertyWatcher.get(ServerProperty.PLAUSIBLE_DOMAIN))
+					.setMatomoUrl(PropertyWatcher.get(ServerProperty.MATOMO_URL))
+					.setMatomoSiteId(PropertyWatcher.get(ServerProperty.MATOMO_SITE_ID))
+					.setAnalyticsSystem(PropertyWatcher.get(ServerProperty.ANALYTICS_SYSTEM))
+					.setMaintenanceEnabled(PropertyWatcher.getBoolean(ServerProperty.MAINTENANCE_ENABLED))
+					.setServerStarted(ApplicationListener.STARTED)
 					.setGatekeeperUrl(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL))
 					.setCommentsEnabled(PropertyWatcher.getBoolean(ServerProperty.COMMENTS_ENABLED))
 					.setDataImportMode(PropertyWatcher.get(ServerProperty.DATA_IMPORT_MODE, DataImportMode.class))
@@ -167,6 +175,11 @@ public class SettingsResource
 			  .setPlausibleApiHost(PropertyWatcher.get(ServerProperty.PLAUSIBLE_API_HOST))
 			  .setPlausibleHashMode(PropertyWatcher.getBoolean(ServerProperty.PLAUSIBLE_HASH_MODE))
 			  .setPlausibleDomain(PropertyWatcher.get(ServerProperty.PLAUSIBLE_DOMAIN))
+			  .setMatomoUrl(PropertyWatcher.get(ServerProperty.MATOMO_URL))
+			  .setMatomoSiteId(PropertyWatcher.get(ServerProperty.MATOMO_SITE_ID))
+			  .setAnalyticsSystem(PropertyWatcher.get(ServerProperty.ANALYTICS_SYSTEM))
+			  .setMaintenanceEnabled(PropertyWatcher.getBoolean(ServerProperty.MAINTENANCE_ENABLED))
+			  .setServerStarted(ApplicationListener.STARTED)
 			  .setGatekeeperUrl(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL))
 			  .setCommentsEnabled(PropertyWatcher.getBoolean(ServerProperty.COMMENTS_ENABLED))
 			  .setDataImportMode(PropertyWatcher.get(ServerProperty.DATA_IMPORT_MODE, DataImportMode.class))
@@ -186,6 +199,11 @@ public class SettingsResource
 	public boolean postAdminSettings(ClientAdminConfiguration config)
 			throws IOException
 	{
+		// COUSIN: the logins are reset only when the settings that decide how logging in works change (the authentication
+		// mode, the Gatekeeper server); any other change keeps everybody logged in
+		String authModeBefore = PropertyWatcher.get(ServerProperty.AUTHENTICATION_MODE);
+		String gatekeeperUrlBefore = PropertyWatcher.get(ServerProperty.GATEKEEPER_URL);
+
 		// This is the only one that's really required for Germinate to run. Everything else is optional.
 		// This doesn't mean that sending properties without other settings won't screw things over. If no Gatekeeper settings are returned,
 		// then logging back into Germinate to change the settings again won't be possible anymore.
@@ -221,6 +239,10 @@ public class SettingsResource
 		PropertyWatcher.set(ServerProperty.PLAUSIBLE_DOMAIN, config.getPlausibleDomain());
 		PropertyWatcher.setBoolean(ServerProperty.PLAUSIBLE_HASH_MODE, config.getPlausibleHashMode());
 		PropertyWatcher.set(ServerProperty.PLAUSIBLE_API_HOST, config.getPlausibleApiHost());
+		PropertyWatcher.set(ServerProperty.MATOMO_URL, config.getMatomoUrl());
+		PropertyWatcher.set(ServerProperty.MATOMO_SITE_ID, config.getMatomoSiteId());
+		PropertyWatcher.set(ServerProperty.ANALYTICS_SYSTEM, config.getAnalyticsSystem());
+		PropertyWatcher.setBoolean(ServerProperty.MAINTENANCE_ENABLED, config.getMaintenanceEnabled() != null && config.getMaintenanceEnabled());
 		PropertyWatcher.set(ServerProperty.GATEKEEPER_URL, config.getGatekeeperUrl());
 		PropertyWatcher.setBoolean(ServerProperty.COMMENTS_ENABLED, config.getCommentsEnabled());
 		PropertyWatcher.set(ServerProperty.DATA_IMPORT_MODE, config.getDataImportMode().name());
@@ -252,10 +274,31 @@ public class SettingsResource
 		PropertyWatcher.setPropertyList(ServerProperty.HIDDEN_COLUMNS_COLLABORATORS, config.getHiddenColumns().getCollaborators());
 		PropertyWatcher.setPropertyList(ServerProperty.HIDDEN_COLUMNS_PUBLICATIONS, config.getHiddenColumns().getPublications());
 
-		// Invalidate all tokens
-		AuthenticationFilter.invalidateAllTokens();
+		// Invalidate all tokens (COUSIN: only when the way of logging in changed)
+		if (!Objects.equals(authModeBefore, PropertyWatcher.get(ServerProperty.AUTHENTICATION_MODE))
+				|| !Objects.equals(StringUtils.isEmpty(gatekeeperUrlBefore) ? null : gatekeeperUrlBefore, StringUtils.isEmpty(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL)) ? null : PropertyWatcher.get(ServerProperty.GATEKEEPER_URL)))
+			AuthenticationFilter.invalidateAllTokens();
 
 		return PropertyWatcher.storeProperties();
+	}
+
+	/**
+	 * COUSIN: restarts Germinate (the web application, not the container): its WEB-INF/web.xml is touched, Tomcat (autoDeploy)
+	 * sees it within seconds and reloads the application, as on a start: the settings read only then (BrAPI, the background
+	 * tasks) are used, and every login is gone. Answers false when the application is not unpacked (no web.xml to touch).
+	 */
+	@POST
+	@Path("/admin/restart")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.ADMIN)
+	public boolean postAdminRestart()
+	{
+		String path = servletContext.getRealPath("/WEB-INF/web.xml");
+		if (path == null)
+			return false;
+
+		File webXml = new File(path);
+		return webXml.isFile() && webXml.setLastModified(System.currentTimeMillis());
 	}
 
 	@POST

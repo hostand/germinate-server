@@ -117,6 +117,10 @@ public class AuthorizationFilter implements ContainerRequestFilter
 	public static List<ViewTableDatasets> getDatasets(HttpServletRequest req, AuthenticationFilter.UserDetails userDetails, String dsType, boolean onlyLicenseAccepted)
 	{
 		List<ViewTableDatasets> ds;
+		// The datasets of a user are cached at login: a session still valid after a restart of the server has none
+		// cached, hence every dataset count/list was empty until the next login. Cache them on first use instead.
+		if (userDetails != null && !DATASET_ACCESS_INFO.containsKey(userDetails))
+			ensureUserDatasetsAvailable(req, userDetails);
 		if (onlyLicenseAccepted)
 		{
 			AuthenticationMode mode = PropertyWatcher.get(ServerProperty.AUTHENTICATION_MODE, AuthenticationMode.class);

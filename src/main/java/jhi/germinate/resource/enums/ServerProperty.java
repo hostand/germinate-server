@@ -14,7 +14,10 @@ public enum ServerProperty
 	COLOR_PRIMARY("color.primary", null, false),
 	COMMENTS_ENABLED("comments.enabled", "true", false),
 	DASHBOARD_CATEGORIES("dashboard.categories", "germplasm,markers,traits,locations", false),
-	DASHBOARD_SECTIONS("dashboard.sections", "publications,news,projects,dataupdates,datastories", false),
+	// COUSIN: "search" visible by default; "featuredgroups" and "recentlyviewed" (also sections of the home page) are not
+	DASHBOARD_SECTIONS("dashboard.sections", "search,publications,news,projects,dataupdates,datastories", false),
+	// COUSIN: set once "search" was added to a list of sections saved before it existed (see ApplicationListener)
+	DASHBOARD_SECTIONS_SEARCH_ADDED("dashboard.sections.search.added", "false", false),
 	DATA_DIRECTORY_EXTERNAL("data.directory.external", "/data/germinate", true),
 	DATA_IMPORT_MODE("data.import.mode", "NONE", false),
 	DATABASE_SERVER("database.server", null, true),
@@ -59,7 +62,14 @@ public enum ServerProperty
 	HIDDEN_COLUMNS_PUBLICATIONS("hidden.columns.publications", null, false),
 	PLAUSIBLE_DOMAIN("plausible.domain", null, false),
 	PLAUSIBLE_HASH_MODE("plausible.hash.mode", "true", false),
-	PLAUSIBLE_API_HOST("plausible.api.host", "https://plausible.io", false),
+	PLAUSIBLE_API_HOST("plausible.api.host", null, false), // COUSIN: no default, the API host is set in the settings (placeholder only)
+	// Matomo through its Image Tracker (no script, no cookies): the address of the Matomo server and the id of the site
+	MATOMO_URL("matomo.url", null, false),
+	MATOMO_SITE_ID("matomo.site.id", null, false),
+	// The analytics system in use: google, plausible or matomo. Empty: every configured one (former behaviour)
+	ANALYTICS_SYSTEM("analytics.system", null, false),
+	// COUSIN: maintenance: everything blocked except for the administrators (pages and data requests)
+	MAINTENANCE_ENABLED("maintenance.enabled", "false", false),
 	GRIDSCORE_URL("gridscore.url", "https://gridscore.hutton.ac.uk", false),
 	HELIUM_URL("helium.url", "https://helium.hutton.ac.uk/", false),
 	FIELDHUB_URL("fieldhub.url", "https://ics.hutton.ac.uk/fieldhub/", false),

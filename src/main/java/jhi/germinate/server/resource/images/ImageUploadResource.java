@@ -22,7 +22,9 @@ import java.sql.*;
 import java.util.Date;
 import java.util.*;
 
+import static jhi.germinate.server.database.codegen.tables.Climates.*;
 import static jhi.germinate.server.database.codegen.tables.Germinatebase.*;
+import static jhi.germinate.server.database.codegen.tables.Groups.*;
 import static jhi.germinate.server.database.codegen.tables.Images.*;
 import static jhi.germinate.server.database.codegen.tables.Imagetypes.*;
 import static jhi.germinate.server.database.codegen.tables.Phenotypes.*;
@@ -84,6 +86,14 @@ public class ImageUploadResource
 												.where(IMAGETYPES.REFERENCE_TABLE.eq(referenceTable))
 												.fetchAny();
 
+			// No image type for this table: nothing to attach the image to
+			if (imageType == null)
+			{
+				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
+				return false;
+			}
+
+			// The item the image belongs to: germplasm, traits and (COUSIN) climates and groups
 			Record record = null;
 			switch (imageType.getReferenceTable())
 			{
@@ -95,6 +105,16 @@ public class ImageUploadResource
 				case "phenotypes":
 					record = context.selectFrom(PHENOTYPES)
 									.where(PHENOTYPES.ID.eq(foreignId))
+									.fetchAny();
+					break;
+				case "climates":
+					record = context.selectFrom(CLIMATES)
+									.where(CLIMATES.ID.eq(foreignId))
+									.fetchAny();
+					break;
+				case "groups":
+					record = context.selectFrom(GROUPS)
+									.where(GROUPS.ID.eq(foreignId))
 									.fetchAny();
 					break;
 			}
@@ -121,6 +141,15 @@ public class ImageUploadResource
 
 			Files.copy(fileIs, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
+			// COUSIN: only images the server can read (its thumbnails, its EXIF data): e.g. a WebP image named .png is
+			// refused (Unsupported Media Type), its file removed
+			if (!isReadableImage(targetFile))
+			{
+				Files.deleteIfExists(targetFile.toPath());
+				resp.sendError(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode());
+				return false;
+			}
+
 			Date date = ExifUtils.getCreatedOnOrClosest(targetFile);
 
 			ImagesRecord image = context.newRecord(IMAGES);
@@ -133,6 +162,21 @@ public class ImageUploadResource
 			image.store();
 
 			return true;
+		}
+	}
+
+	/**
+	 * COUSIN: whether the image reader of the server can read the file (JPEG, PNG, GIF, BMP; not WebP)
+	 */
+	private static boolean isReadableImage(File file)
+	{
+		try (javax.imageio.stream.ImageInputStream stream = javax.imageio.ImageIO.createImageInputStream(file))
+		{
+			return stream != null && javax.imageio.ImageIO.getImageReaders(stream).hasNext();
+		}
+		catch (IOException e)
+		{
+			return false;
 		}
 	}
 }

@@ -62,7 +62,7 @@ public class ImportJobResource extends ContextResource implements AsyncResource
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	@Secured(UserType.DATA_CURATOR)
-	public boolean deleteImportJob(@PathParam("jobUuid") String jobUuid)
+	public boolean deleteImportJob(@PathParam("jobUuid") String jobUuid, @QueryParam("purge") @DefaultValue("false") boolean purge)
 			throws IOException, SQLException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -122,6 +122,12 @@ public class ImportJobResource extends ContextResource implements AsyncResource
 			{
 				org.apache.commons.io.FileUtils.deleteDirectory(asyncFolder);
 			}
+
+			// COUSIN: "purge" removes the job record itself. Used by the passport editing (Add/Edit germplasm), which only
+			// goes through the template import to reach the importer: nothing of it may stay, not even in the latest data
+			// uploads of the home page. A job still running is only cancelled and hidden (the importer still writes to it).
+			if (purge && result && !isCancelRequest)
+				record.delete();
 		}
 
 		return result;

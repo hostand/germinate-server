@@ -33,6 +33,9 @@ public class ApplicationListener implements ServletContextListener
 
 	private static ScheduledExecutorService backgroundScheduler;
 
+	// COUSIN: when this instance started (a reload of the application loads this class again: a new value)
+	public static final long STARTED = System.currentTimeMillis();
+
 	@Override
 	public void contextInitialized(ServletContextEvent sce)
 	{
@@ -47,17 +50,15 @@ public class ApplicationListener implements ServletContextListener
 		}
 		catch (Exception e)
 		{
-			e.printStackTrace();
+			Logger.getLogger("").log(Level.SEVERE, e.getLocalizedMessage(), e);
 		}
 
 		File propertiesFile = PropertyWatcher.initialize();
+		addSearchDashboardSection();
 		DatabasePermissionCacheWatcher.initialize(propertiesFile.getParentFile());
 
 		List<LocaleConfig> locales = ensureClientLocaleFileExists();
 		ensureCarouselFileExists(locales);
-
-		Long asyncDeleteDelay = PropertyWatcher.getLong(ServerProperty.FILES_DELETE_AFTER_HOURS_ASYNC);
-		Long tempDeleteDelay = PropertyWatcher.getLong(ServerProperty.FILES_DELETE_AFTER_HOURS_TEMP);
 
 		backgroundScheduler = Executors.newSingleThreadScheduledExecutor();
 		// Every hour, update the dataset sizes
@@ -68,29 +69,11 @@ public class ApplicationListener implements ServletContextListener
 		backgroundScheduler.scheduleAtFixedRate(new ImageExifReaderTask(), 5, 1440, TimeUnit.MINUTES);
 		backgroundScheduler.scheduleAtFixedRate(new UserFeedbackEmailRemovalTask(), 0, 1, TimeUnit.DAYS);
 
-		// Create automatic database backups every X days
-		Integer dbBackupEveryDays = PropertyWatcher.getInteger(ServerProperty.DATABASE_BACKUP_EVERY_DAYS);
-		if (dbBackupEveryDays != null)
-			backgroundScheduler.scheduleAtFixedRate(new DatabaseBackupTask(), dbBackupEveryDays, dbBackupEveryDays, TimeUnit.DAYS);
+		// COUSIN: the tasks that depend on the settings (PDCI, hidden pages autodiscovery, Gatekeeper users, folder cleanups,
+		// database backup), checked every minute against the settings of that moment: a change is used without a restart
+		// (the first check a minute after start: the start of the database is over then; at once, PDCI could deadlock with it)
+		backgroundScheduler.scheduleAtFixedRate(new SettingsDrivenTasks(), 1, 1, TimeUnit.MINUTES);
 
-		// Every 5 minutes, get an update on the user information from Gatekeeper
-		if (!StringUtils.isEmpty(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL)))
-			backgroundScheduler.scheduleAtFixedRate(new GatekeeperUserUpdaterTask(), 1, 5, TimeUnit.MINUTES);
-
-		// Every specified amount of hours, delete the async folders that aren't needed anymore
-		if (asyncDeleteDelay != null)
-			backgroundScheduler.scheduleAtFixedRate(new AsyncFolderCleanupTask(), 0, asyncDeleteDelay, TimeUnit.HOURS);
-
-		// Every specified amount of hours, delete the temp files
-		if (tempDeleteDelay != null)
-			backgroundScheduler.scheduleAtFixedRate(new TempFolderCleanupTask(), 0, tempDeleteDelay, TimeUnit.HOURS);
-
-		// Every 4 hours, update the PDCI
-		if (PropertyWatcher.getBoolean(ServerProperty.PDCI_ENABLED))
-			backgroundScheduler.scheduleAtFixedRate(new PDCITask(), 0, 4, TimeUnit.HOURS);
-
-		if (PropertyWatcher.getBoolean(ServerProperty.HIDDEN_PAGES_AUTODISCOVER))
-			backgroundScheduler.scheduleAtFixedRate(new HiddenPagesAutodiscoverTask(), 0, 1, TimeUnit.HOURS);
 	}
 
 	private void ensureCarouselFileExists(List<LocaleConfig> locales)
@@ -103,7 +86,13 @@ public class ApplicationListener implements ServletContextListener
 			{
 			}.getType();
 
-			if (configFile == null || !configFile.exists())
+			if (configFile == null)
+			{
+				Logger.getLogger("").warning("carousel.json: the external data folder was not found");
+				return;
+			}
+
+			if (!configFile.exists())
 			{
 				// Write a default file
 				configFile.getParentFile().mkdirs();
@@ -147,8 +136,33 @@ public class ApplicationListener implements ServletContextListener
 		}
 		catch (IOException e)
 		{
-			e.printStackTrace();
-			Logger.getLogger("").severe(e.getLocalizedMessage());
+			Logger.getLogger("").log(Level.SEVERE, e.getLocalizedMessage(), e);
+		}
+	}
+
+	/**
+	 * COUSIN: "search" became a section of the home page, visible by default. A list of sections saved before it existed
+	 * does not hold it: it is added once (then marked), so the search does not disappear; unticked later, it stays so.
+	 */
+	private static void addSearchDashboardSection()
+	{
+		try
+		{
+			if (Objects.equals(PropertyWatcher.getBoolean(ServerProperty.DASHBOARD_SECTIONS_SEARCH_ADDED), true))
+				return;
+
+			List<String> sections = PropertyWatcher.getPropertyList(ServerProperty.DASHBOARD_SECTIONS, String.class);
+			if (!sections.contains("search"))
+			{
+				sections.add(0, "search");
+				PropertyWatcher.setPropertyList(ServerProperty.DASHBOARD_SECTIONS, sections);
+			}
+			PropertyWatcher.setBoolean(ServerProperty.DASHBOARD_SECTIONS_SEARCH_ADDED, true);
+			PropertyWatcher.storeProperties();
+		}
+		catch (Exception e)
+		{
+			Logger.getLogger("").log(Level.WARNING, e.getLocalizedMessage(), e);
 		}
 	}
 
@@ -162,7 +176,13 @@ public class ApplicationListener implements ServletContextListener
 			{
 			}.getType();
 
-			if (configFile == null || !configFile.exists())
+			if (configFile == null)
+			{
+				Logger.getLogger("").warning("locales.json: the external data folder was not found");
+				return null;
+			}
+
+			if (!configFile.exists())
 			{
 				// Write a default file
 				configFile.getParentFile().mkdirs();
@@ -188,6 +208,9 @@ public class ApplicationListener implements ServletContextListener
 
 					if (CollectionUtils.isEmpty(config))
 					{
+						if (config == null)
+							config = new ArrayList<>();
+
 						config.add(new LocaleConfig()
 								.setLocale("en_GB")
 								.setName("British English")
@@ -206,8 +229,7 @@ public class ApplicationListener implements ServletContextListener
 		}
 		catch (IOException e)
 		{
-			e.printStackTrace();
-			Logger.getLogger("").severe(e.getLocalizedMessage());
+			Logger.getLogger("").log(Level.SEVERE, e.getLocalizedMessage(), e);
 		}
 
 		return null;
@@ -226,7 +248,7 @@ public class ApplicationListener implements ServletContextListener
 		}
 		catch (Exception e)
 		{
-			e.printStackTrace();
+			Logger.getLogger("").log(Level.SEVERE, e.getLocalizedMessage(), e);
 		}
 		try
 		{
@@ -236,7 +258,7 @@ public class ApplicationListener implements ServletContextListener
 		}
 		catch (Exception e)
 		{
-			e.printStackTrace();
+			Logger.getLogger("").log(Level.SEVERE, e.getLocalizedMessage(), e);
 		}
 
 		Database.close();
@@ -272,39 +294,41 @@ public class ApplicationListener implements ServletContextListener
 
 	private void logMessage()
 	{
-		Logger.getLogger("").log(Level.INFO, "\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@#################%@@@@@@@////////%@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@#####################@@@@@@@#///////(@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@#######################@@@@@@@@////////@@@@@@@@@@\r\n" +
-				"@@@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@@@\r\n" +
-				"@@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@@\r\n" +
-				"@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@\r\n" +
-				"@@@@@&((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@\r\n" +
-				"@@@@#(((((((/@@@@@@@@@@@@@@@@@@@@@@@((((((((((//////##%@@@@\r\n" +
-				"@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@(((((((((((((///####%@@@\r\n" +
-				"@@@(((((((@@@@@@@@@@@@@@@@@@@@@@@@(((((((((((((((/######@@@\r\n" +
-				"@@@(((((((@@@@@@@@,,,,,,,,,,,,,,,*@@@@@@@@(((((((#######@@@\r\n" +
-				"@@@((((((((@@@@@@@@,,,,,,,,,,,,,***@@@@@@@@(((((#######%@@@\r\n" +
-				"@@@@/(((((((#@@@@@@@,,,,,,,,,,,*****@@@@@@@@(((#######%@@@@\r\n" +
-				"@@@@@@((((((((@@@@@@@@@@@@@@@********@@@@@@@@########@@@@@@\r\n" +
-				"@@@@@@@((((((((@@@@@@@@@@@@@********@@@@@@@@########@@@@@@@\r\n" +
-				"@@@@@@@@((((((((@@@@@@@@@@@********@@@@@@@@########@@@@@@@@\r\n" +
-				"@@@@@@@@@((((((((@@@@@@@@@********@@@@@@@@########@@@@@@@@@\r\n" +
-				"@@@@@@@@@@((((((((///////////////@@@@@@@@########@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@((((((((////////////*@@@@@@@%#######%@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@(((((((//////////@@@@@@@@########%@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n" +
-				"\r\n" +
-				"               Thanks for using Germinate!\r\n");
+		Logger.getLogger("").log(Level.INFO, """
+
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@#################%@@@@@@@////////%@@@@@@@@@@@@
+				@@@@@@@@@@@#####################@@@@@@@#///////(@@@@@@@@@@@
+				@@@@@@@@@@#######################@@@@@@@@////////@@@@@@@@@@
+				@@@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@@@
+				@@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@@
+				@@@@@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@@
+				@@@@@&((((((((@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@////////@@@@@@
+				@@@@#(((((((/@@@@@@@@@@@@@@@@@@@@@@@((((((((((//////##%@@@@
+				@@@((((((((@@@@@@@@@@@@@@@@@@@@@@@@(((((((((((((///####%@@@
+				@@@(((((((@@@@@@@@@@@@@@@@@@@@@@@@(((((((((((((((/######@@@
+				@@@(((((((@@@@@@@@,,,,,,,,,,,,,,,*@@@@@@@@(((((((#######@@@
+				@@@((((((((@@@@@@@@,,,,,,,,,,,,,***@@@@@@@@(((((#######%@@@
+				@@@@/(((((((#@@@@@@@,,,,,,,,,,,*****@@@@@@@@(((#######%@@@@
+				@@@@@@((((((((@@@@@@@@@@@@@@@********@@@@@@@@########@@@@@@
+				@@@@@@@((((((((@@@@@@@@@@@@@********@@@@@@@@########@@@@@@@
+				@@@@@@@@((((((((@@@@@@@@@@@********@@@@@@@@########@@@@@@@@
+				@@@@@@@@@((((((((@@@@@@@@@********@@@@@@@@########@@@@@@@@@
+				@@@@@@@@@@((((((((///////////////@@@@@@@@########@@@@@@@@@@
+				@@@@@@@@@@@((((((((////////////*@@@@@@@%#######%@@@@@@@@@@@
+				@@@@@@@@@@@@@(((((((//////////@@@@@@@@########%@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+				@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+				               Thanks for using Germinate!
+				""");
 	}
 }

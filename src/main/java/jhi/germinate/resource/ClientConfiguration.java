@@ -30,6 +30,13 @@ public class ClientConfiguration
 	private String             plausibleDomain;
 	private Boolean            plausibleHashMode;
 	private String             plausibleApiHost;
+	private String             matomoUrl;
+	private String             matomoSiteId;
+	private String             analyticsSystem;
+	// COUSIN: maintenance (everything blocked except for the administrators)
+	private Boolean            maintenanceEnabled;
+	// COUSIN: when this instance of Germinate started (a restart changes it: the page restarting it waits for that)
+	private Long               serverStarted;
 	private String             gatekeeperUrl;
 	private List<String>       hiddenPages;
 	private Boolean            registrationEnabled;

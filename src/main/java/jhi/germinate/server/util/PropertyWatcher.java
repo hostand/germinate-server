@@ -122,6 +122,9 @@ public class PropertyWatcher
 		return true;
 	}
 
+	// The connection the database was last initialised with
+	private static String lastDatabaseKey = null;
+
 	private static void loadProperties(boolean checkAndInit)
 	{
 		try (FileInputStream stream = new FileInputStream(config))
@@ -137,7 +140,15 @@ public class PropertyWatcher
 		{
 			checkRequiredProperties();
 
-			Database.init(get(ServerProperty.DATABASE_SERVER), get(ServerProperty.DATABASE_NAME), get(ServerProperty.DATABASE_PORT), get(ServerProperty.DATABASE_USERNAME), get(ServerProperty.DATABASE_PASSWORD), true);
+			// The database (migrations, then every view and procedure dropped and created again) only when its connection
+			// changed: a save of the settings rewrites this file, and the views missing for those seconds made the
+			// requests of the pages open meanwhile fail (500)
+			String databaseKey = String.join("\n", String.valueOf(get(ServerProperty.DATABASE_SERVER)), String.valueOf(get(ServerProperty.DATABASE_NAME)), String.valueOf(get(ServerProperty.DATABASE_PORT)), String.valueOf(get(ServerProperty.DATABASE_USERNAME)), String.valueOf(get(ServerProperty.DATABASE_PASSWORD)));
+			if (!databaseKey.equals(lastDatabaseKey))
+			{
+				Database.init(get(ServerProperty.DATABASE_SERVER), get(ServerProperty.DATABASE_NAME), get(ServerProperty.DATABASE_PORT), get(ServerProperty.DATABASE_USERNAME), get(ServerProperty.DATABASE_PASSWORD), true);
+				lastDatabaseKey = databaseKey;
+			}
 			GatekeeperClient.init(get(ServerProperty.GATEKEEPER_URL), get(ServerProperty.GATEKEEPER_USERNAME), get(ServerProperty.GATEKEEPER_PASSWORD));
 			GenesysClient.init(get(ServerProperty.GENESYS_URL), get(ServerProperty.GENESYS_CLIENT_ID), get(ServerProperty.GENESYS_CLIENT_SECRET));
 			TokenResource.SALT = getInteger(ServerProperty.BCRYPT_SALT);

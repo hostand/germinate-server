@@ -1,5 +1,6 @@
 package jhi.germinate;
 
+import jhi.germinate.server.util.importer.cli.CousinImporterCommand;
 import jhi.germinate.server.util.importer.cli.ImporterCommand;
 import picocli.CommandLine;
 
@@ -8,6 +9,8 @@ import picocli.CommandLine;
 		description = "CLI of Germinate",
 		subcommands = {
 				ImporterCommand.class,
+				// COUSIN: the imports that extend those of Germinate (the climates with their constraints)
+				CousinImporterCommand.class,
 		},
 		mixinStandardHelpOptions = true,
 		versionProvider = jhi.germinate.GerminateCommandVersion.class
