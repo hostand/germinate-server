@@ -26,7 +26,7 @@ public class ImportJobUploadResource extends ContextResource
 	@Consumes(MediaType.MULTIPART_FORM_DATA)
 	@Produces(MediaType.APPLICATION_JSON)
 	@Secured({UserType.DATA_CURATOR})
-	public List<AsyncExportResult> accept(@QueryParam("update") Boolean isUpdate, @QueryParam("dataOrientation") @DefaultValue("GENOTYPE_GERMPLASM_BY_MARKER") DataOrientation dataOrientation, @QueryParam("type") String type, @QueryParam("datasetId") Integer datasetId, @QueryParam("datasetStateId") Integer datasetStateId, @FormDataParam("fileToUpload") InputStream fileIs, @FormDataParam("fileToUpload") FormDataContentDisposition fileDetails)
+	public List<AsyncExportResult> accept(@QueryParam("update") Boolean isUpdate, @QueryParam("dataOrientation") @DefaultValue("GENOTYPE_GERMPLASM_BY_MARKER") DataOrientation dataOrientation, @QueryParam("type") String type, @QueryParam("datasetId") Integer datasetId, @QueryParam("datasetStateId") Integer datasetStateId, @QueryParam("userGroupIds") List<Integer> userGroupIds, @FormDataParam("fileToUpload") InputStream fileIs, @FormDataParam("fileToUpload") FormDataContentDisposition fileDetails)
 		throws IOException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -59,7 +59,8 @@ public class ImportJobUploadResource extends ContextResource
 
 			Files.copy(fileIs, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
-			return DataImportRunner.checkData(dataType, userDetails, uuid, targetFile, itemName, isUpdate, dataOrientation, datasetId, datasetStateId);
+			// COUSIN: userGroupIds: the user groups given the permission on the datasets of the import (not public)
+			return DataImportRunner.checkData(dataType, userDetails, uuid, targetFile, itemName, isUpdate, dataOrientation, datasetId, datasetStateId, userGroupIds);
 		}
 		catch (GerminateException e)
 		{

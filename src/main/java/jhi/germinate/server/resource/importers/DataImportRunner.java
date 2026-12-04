@@ -74,6 +74,9 @@ public class DataImportRunner
 				args.add(record.getJobConfig().getDataOrientation().name());
 			}
 
+			// COUSIN: the datasets of the import are those created after now (their permissions once it is done)
+			CousinImportPermissions.markStart(context, record.getId());
+
 			JobInfo info = ApplicationListener.SCHEDULER.submit("GerminateDataImportJob", "java", args, asyncFolder.getAbsolutePath());
 
 			record.setJobId(info.getId());
@@ -97,6 +100,13 @@ public class DataImportRunner
 	}
 
 	public static List<AsyncExportResult> checkData(DataImportJobsDatatype dataType, AuthenticationFilter.UserDetails userDetails, String uuid, File templateFile, String originalFileName, boolean isUpdate, DataOrientation orientation, Integer datasetId, Integer datasetStateId)
+			throws GerminateException
+	{
+		return checkData(dataType, userDetails, uuid, templateFile, originalFileName, isUpdate, orientation, datasetId, datasetStateId, null);
+	}
+
+	// COUSIN: userGroupIds: the user groups given the permission on the datasets of the import (not public; see CousinImportPermissions)
+	public static List<AsyncExportResult> checkData(DataImportJobsDatatype dataType, AuthenticationFilter.UserDetails userDetails, String uuid, File templateFile, String originalFileName, boolean isUpdate, DataOrientation orientation, Integer datasetId, Integer datasetStateId, List<Integer> userGroupIds)
 			throws GerminateException
 	{
 		if (dataType == null)
@@ -135,6 +145,7 @@ public class DataImportRunner
 			if (userDetails.getId() != -1000)
 				dbJob.setUserId(userDetails.getId());
 			dbJob.store();
+			CousinImportPermissions.storeUserGroups(context, dbJob.getId(), userGroupIds);
 
 			String[] importerArgs = getImporterClassArgs(dataType, extension);
 			List<String> args = getArgs(importerArgs, dbJob.getId());

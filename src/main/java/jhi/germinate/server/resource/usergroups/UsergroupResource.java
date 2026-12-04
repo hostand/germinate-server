@@ -19,6 +19,7 @@ import java.sql.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static jhi.germinate.server.database.codegen.tables.Datasetpermissions.DATASETPERMISSIONS;
 import static jhi.germinate.server.database.codegen.tables.Usergroupmembers.*;
 import static jhi.germinate.server.database.codegen.tables.Usergroups.*;
 
@@ -87,6 +88,25 @@ public class UsergroupResource extends ContextResource
 			// Update the description
 			dbGroup.setDescription(group.getDescription());
 			return dbGroup.store(USERGROUPS.NAME, USERGROUPS.DESCRIPTION) == 1;
+		}
+	}
+
+	/**
+	 * COUSIN: what a user group is used for (asked before deleting it): its number of members and of dataset permissions
+	 */
+	@GET
+	@Path("/{usergroupId:\\d+}/usage")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Map<String, Integer> getUsergroupUsage(@PathParam("usergroupId") Integer usergroupId)
+		throws SQLException
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			DSLContext context = Database.getContext(conn);
+			Map<String, Integer> result = new HashMap<>();
+			result.put("users", context.fetchCount(USERGROUPMEMBERS, USERGROUPMEMBERS.USERGROUP_ID.eq(usergroupId)));
+			result.put("datasets", context.fetchCount(DATASETPERMISSIONS, DATASETPERMISSIONS.GROUP_ID.eq(usergroupId)));
+			return result;
 		}
 	}
 

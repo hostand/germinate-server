@@ -12,6 +12,7 @@ import jhi.germinate.server.resource.BaseResource;
 import jhi.germinate.server.util.*;
 import org.jooq.*;
 import org.jooq.Record;
+import org.jooq.impl.DSL;
 
 import java.sql.*;
 import java.util.*;
@@ -32,13 +33,24 @@ public class StoryTableResource extends BaseResource
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
 
+		// COUSIN: a story is locked only by licences to accept: the datasets the user can see (licence or not) and those
+		// whose licence is accepted (or have none). A dataset the user cannot see at all (private, hidden) does not lock it:
+		// its part of the step is left out when shown
+		HashSet<Integer> datasetsVisible = new HashSet<>(AuthorizationFilter.getDatasetIds(req, userDetails, null, false));
 		HashSet<Integer> datasetsForUser = new HashSet<>(AuthorizationFilter.getDatasetIds(req, userDetails, null, true));
 
 		processRequest(request);
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectSelectStep<Record> select = context.select();
+			// COUSIN: the columns known to the generated classes and the slug of the story (story_slug, unknown to them: jOOQ
+			// only selects the known ones)
+			Field<String> slugField = DSL.field(DSL.name(VIEW_TABLE_STORIES.getName(), "story_slug"), String.class);
+			List<SelectFieldOrAsterisk> fields = new ArrayList<>(Arrays.asList(VIEW_TABLE_STORIES.fields()));
+			fields.add(slugField.as("story_slug"));
+			fields.add(DSL.field(DSL.name(VIEW_TABLE_STORIES.getName(), "story_tags"), String.class).as("story_tags_json"));
+			// (another name: jOOQ would map the text to the list storyTags itself, and fail)
+			SelectSelectStep<Record> select = context.select(fields);
 
 			if (previousCount == -1)
 				select.hint("SQL_CALC_FOUND_ROWS");
@@ -50,13 +62,22 @@ public class StoryTableResource extends BaseResource
 			// Filter here!
 			where(from, filters, true);
 
-			List<ViewTableStoriesEnriched> result = setPaginationAndOrderBy(from)
-					.fetch()
-					.into(ViewTableStoriesEnriched.class);
+			List<ViewTableStoriesEnriched> result = new ArrayList<>();
+			for (Record r : setPaginationAndOrderBy(from).fetch())
+			{
+				ViewTableStoriesEnriched s = r.into(ViewTableStoriesEnriched.class);
+				s.setStorySlug(r.get("story_slug", String.class));
+				s.setStoryTags(StoryTags.parse(r.get("story_tags_json", String.class)));
+				// COUSIN: the name of its creator (the users of Gatekeeper, kept in memory by GatekeeperClient)
+				ViewUserDetailsType creator = GatekeeperClient.getUser(s.getStoryUserId());
+				if (creator != null)
+					s.setStoryUserName(!StringUtils.isEmpty(creator.getFullName()) ? creator.getFullName() : creator.getUsername());
+				result.add(s);
+			}
 
 			result.forEach(s -> {
 				if (s.getStoryRequirements() != null && !CollectionUtils.isEmpty(s.getStoryRequirements().getDatasetIds()))
-					s.setCanAccess(datasetsForUser.containsAll(s.getStoryRequirements().getDatasetIds()));
+					s.setCanAccess(s.getStoryRequirements().getDatasetIds().stream().noneMatch(id -> datasetsVisible.contains(id) && !datasetsForUser.contains(id)));
 				else
 					s.setCanAccess(true);
 

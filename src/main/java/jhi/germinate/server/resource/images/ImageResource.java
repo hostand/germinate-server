@@ -388,9 +388,16 @@ public class ImageResource
 				{
 					byte[] bytes = IOUtils.toByteArray(file.toURI());
 
-					return Response.ok(new ByteArrayInputStream(bytes))
-								   .header("Content-Type", mediaType)
-								   .build();
+					// COUSIN: an SVG without its namespace (or viewBox) is not drawn as an image (<img>): both added
+					if (Objects.equals(mediaType, "image/svg+xml"))
+						bytes = completeSvg(bytes);
+
+					Response.ResponseBuilder builder = Response.ok(new ByteArrayInputStream(bytes))
+															   .header("Content-Type", mediaType);
+					// COUSIN: an SVG opened on its own runs nothing
+					if (Objects.equals(mediaType, "image/svg+xml"))
+						builder.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+					return builder.build();
 				}
 				catch (IOException e)
 				{
@@ -411,6 +418,34 @@ public class ImageResource
 			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
 			return null;
 		}
+	}
+
+	/**
+	 * COUSIN: the root <svg> given the SVG namespace when it has none, and a viewBox (from its width and height) so it
+	 * scales; anything else unchanged
+	 */
+	static byte[] completeSvg(byte[] bytes)
+	{
+		String content = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+		java.util.regex.Matcher root = java.util.regex.Pattern.compile("<svg\\b[^>]*>", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(content);
+		if (!root.find())
+			return bytes;
+
+		String tag = root.group();
+		String fixed = tag;
+		if (!tag.contains("xmlns=") && !tag.contains("xmlns ="))
+			fixed = fixed.replaceFirst("(?i)<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"");
+		if (!tag.toLowerCase(Locale.ROOT).contains("viewbox"))
+		{
+			java.util.regex.Matcher width = java.util.regex.Pattern.compile("\\swidth\\s*=\\s*\"([0-9.]+)(px)?\"").matcher(tag);
+			java.util.regex.Matcher height = java.util.regex.Pattern.compile("\\sheight\\s*=\\s*\"([0-9.]+)(px)?\"").matcher(tag);
+			if (width.find() && height.find())
+				fixed = fixed.replaceFirst("(?i)<svg", "<svg viewBox=\"0 0 " + width.group(1) + " " + height.group(1) + "\"");
+		}
+
+		if (Objects.equals(tag, fixed))
+			return bytes;
+		return (content.substring(0, root.start()) + fixed + content.substring(root.end())).getBytes(java.nio.charset.StandardCharsets.UTF_8);
 	}
 
 	/**

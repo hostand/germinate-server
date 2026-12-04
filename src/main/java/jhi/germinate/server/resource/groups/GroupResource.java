@@ -172,6 +172,45 @@ public class GroupResource extends BaseResource
 		}
 	}
 
+	/**
+	 * COUSIN: a group made a reference group or not (body {"isReference": true|false}); only reference groups can be
+	 * featured on the home page. Data curators, any group they can see.
+	 */
+	@PATCH
+	@Path("/{groupId:\\d+}/reference")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured({UserType.DATA_CURATOR})
+	public boolean patchGroupReference(Map<String, Object> body, @PathParam("groupId") Integer groupId)
+		throws IOException, SQLException
+	{
+		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
+
+		if (groupId == null || body == null || !(body.get("isReference") instanceof Boolean))
+		{
+			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "Missing id or isReference");
+			return false;
+		}
+
+		try (Connection conn = Database.getConnection())
+		{
+			DSLContext context = Database.getContext(conn);
+			Field<Boolean> isReference = DSL.field(DSL.name(GROUPS.getName(), "is_reference"), Boolean.class);
+			int updated = context.update(GROUPS)
+								 .set(isReference, (Boolean) body.get("isReference"))
+								 .where(GROUPS.ID.eq(groupId))
+								 .and(GROUPS.VISIBILITY.eq(true).or(GROUPS.CREATED_BY.eq(userDetails.getId())))
+								 .execute();
+
+			if (updated < 1)
+			{
+				resp.sendError(Response.Status.NOT_FOUND.getStatusCode());
+				return false;
+			}
+			return true;
+		}
+	}
+
 	@DELETE
 	@Path("/{groupId:\\d+}")
 	@Consumes(MediaType.APPLICATION_JSON)

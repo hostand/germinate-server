@@ -21,6 +21,7 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 import static jhi.germinate.server.database.codegen.tables.Datasetpermissions.DATASETPERMISSIONS;
+import static jhi.germinate.server.database.codegen.tables.Datasets.DATASETS;
 import static jhi.germinate.server.database.codegen.tables.Datasettypes.DATASETTYPES;
 import static jhi.germinate.server.database.codegen.tables.Licenselogs.LICENSELOGS;
 import static jhi.germinate.server.database.codegen.tables.Usergroupmembers.USERGROUPMEMBERS;
@@ -50,6 +51,29 @@ public class DatasetTableResource extends BaseDatasetTableResource
 		}
 	}
 
+	/**
+	 * COUSIN: the datasets a user (not an administrator: they see all of them) can see:
+	 * - public: everybody;
+	 * - private: the users given a permission on the dataset and the members of the user groups given one;
+	 * - hidden: only its creator (datasets.created_by; an import sets it to the importing user): permissions do not count.
+	 */
+	public static Condition getVisibilityCondition(DSLContext context, AuthenticationFilter.UserDetails userDetails)
+	{
+		Condition permitted = DSL.exists(context.selectOne().from(DATASETPERMISSIONS)
+												.leftJoin(USERGROUPS).on(USERGROUPS.ID.eq(DATASETPERMISSIONS.GROUP_ID))
+												.leftJoin(USERGROUPMEMBERS).on(USERGROUPMEMBERS.USERGROUP_ID.eq(USERGROUPS.ID))
+												.where(DATASETPERMISSIONS.DATASET_ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
+												.and(USERGROUPMEMBERS.USER_ID.eq(userDetails.getId())
+																			 .or(DATASETPERMISSIONS.USER_ID.eq(userDetails.getId()))));
+		Condition created = DSL.exists(context.selectOne().from(DATASETS)
+											  .where(DATASETS.ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
+											  .and(DATASETS.CREATED_BY.eq(userDetails.getId())));
+
+		return VIEW_TABLE_DATASETS.DATASET_STATE.eq("public")
+												.or(VIEW_TABLE_DATASETS.DATASET_STATE.eq("hidden").and(created))
+												.or(VIEW_TABLE_DATASETS.DATASET_STATE.notEqual("hidden").and(permitted));
+	}
+
 	public static List<ViewTableDatasets> getDatasetsForUser(AuthenticationFilter.UserDetails userDetails, String datasetType)
 			throws SQLException
 	{
@@ -64,14 +88,8 @@ public class DatasetTableResource extends BaseDatasetTableResource
 
 			if (userDetails != null && !userDetails.isAtLeast(UserType.ADMIN))
 			{
-				// Check if the dataset is public or if the user is part of a group that has access or if the user has access themselves
-				from.where(VIEW_TABLE_DATASETS.DATASET_STATE.eq("public")
-															.orExists(context.selectOne().from(DATASETPERMISSIONS)
-																			 .leftJoin(USERGROUPS).on(USERGROUPS.ID.eq(DATASETPERMISSIONS.GROUP_ID))
-																			 .leftJoin(USERGROUPMEMBERS).on(USERGROUPMEMBERS.USERGROUP_ID.eq(USERGROUPS.ID))
-																			 .where(DATASETPERMISSIONS.DATASET_ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
-																			 .and(USERGROUPMEMBERS.USER_ID.eq(userDetails.getId())
-																										  .or(DATASETPERMISSIONS.USER_ID.eq(userDetails.getId())))));
+				// COUSIN: the datasets this user can see (see getVisibilityCondition)
+				from.where(getVisibilityCondition(context, userDetails));
 			}
 
 			return from.fetchInto(ViewTableDatasets.class);
@@ -89,14 +107,8 @@ public class DatasetTableResource extends BaseDatasetTableResource
 
 			if (!userDetails.isAtLeast(UserType.ADMIN))
 			{
-				// Check if the dataset is public or if the user is part of a group that has access or if the user has access themselves
-				from.where(VIEW_TABLE_DATASETS.DATASET_STATE.eq("public")
-															.orExists(context.selectOne().from(DATASETPERMISSIONS)
-																			 .leftJoin(USERGROUPS).on(USERGROUPS.ID.eq(DATASETPERMISSIONS.GROUP_ID))
-																			 .leftJoin(USERGROUPMEMBERS).on(USERGROUPMEMBERS.USERGROUP_ID.eq(USERGROUPS.ID))
-																			 .where(DATASETPERMISSIONS.DATASET_ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
-																			 .and(USERGROUPMEMBERS.USER_ID.eq(userDetails.getId())
-																										  .or(DATASETPERMISSIONS.USER_ID.eq(userDetails.getId())))));
+				// COUSIN: the datasets this user can see (see getVisibilityCondition)
+				from.where(getVisibilityCondition(context, userDetails));
 			}
 
 			ViewTableDatasets dataset = from.where(VIEW_TABLE_DATASETS.DATASET_ID.eq(datasetId))

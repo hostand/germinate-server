@@ -100,6 +100,7 @@ public class SettingsResource
 					.setMatomoSiteId(PropertyWatcher.get(ServerProperty.MATOMO_SITE_ID))
 					.setAnalyticsSystem(PropertyWatcher.get(ServerProperty.ANALYTICS_SYSTEM))
 					.setMaintenanceEnabled(PropertyWatcher.getBoolean(ServerProperty.MAINTENANCE_ENABLED))
+					.setGravatarEnabled(PropertyWatcher.getBoolean(ServerProperty.GRAVATAR_ENABLED))
 					.setServerStarted(ApplicationListener.STARTED)
 					.setGatekeeperUrl(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL))
 					.setCommentsEnabled(PropertyWatcher.getBoolean(ServerProperty.COMMENTS_ENABLED))
@@ -179,6 +180,7 @@ public class SettingsResource
 			  .setMatomoSiteId(PropertyWatcher.get(ServerProperty.MATOMO_SITE_ID))
 			  .setAnalyticsSystem(PropertyWatcher.get(ServerProperty.ANALYTICS_SYSTEM))
 			  .setMaintenanceEnabled(PropertyWatcher.getBoolean(ServerProperty.MAINTENANCE_ENABLED))
+					.setGravatarEnabled(PropertyWatcher.getBoolean(ServerProperty.GRAVATAR_ENABLED))
 			  .setServerStarted(ApplicationListener.STARTED)
 			  .setGatekeeperUrl(PropertyWatcher.get(ServerProperty.GATEKEEPER_URL))
 			  .setCommentsEnabled(PropertyWatcher.getBoolean(ServerProperty.COMMENTS_ENABLED))
@@ -243,6 +245,7 @@ public class SettingsResource
 		PropertyWatcher.set(ServerProperty.MATOMO_SITE_ID, config.getMatomoSiteId());
 		PropertyWatcher.set(ServerProperty.ANALYTICS_SYSTEM, config.getAnalyticsSystem());
 		PropertyWatcher.setBoolean(ServerProperty.MAINTENANCE_ENABLED, config.getMaintenanceEnabled() != null && config.getMaintenanceEnabled());
+		PropertyWatcher.setBoolean(ServerProperty.GRAVATAR_ENABLED, config.getGravatarEnabled() != null && config.getGravatarEnabled());
 		PropertyWatcher.set(ServerProperty.GATEKEEPER_URL, config.getGatekeeperUrl());
 		PropertyWatcher.setBoolean(ServerProperty.COMMENTS_ENABLED, config.getCommentsEnabled());
 		PropertyWatcher.set(ServerProperty.DATA_IMPORT_MODE, config.getDataImportMode().name());

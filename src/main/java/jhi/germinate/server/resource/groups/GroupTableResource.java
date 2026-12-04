@@ -4,6 +4,7 @@ import jakarta.ws.rs.Path;
 import jhi.gatekeeper.resource.PaginatedResult;
 import jhi.gatekeeper.server.database.tables.pojos.ViewUserDetails;
 import jhi.germinate.resource.PaginatedRequest;
+import jhi.germinate.resource.ViewTableGroupsEnriched;
 import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableGroups;
 import jhi.germinate.server.resource.BaseResource;
@@ -15,9 +16,10 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import org.jooq.Record;
 import org.jooq.conf.ParamType;
+import org.jooq.impl.DSL;
 
 import java.sql.*;
-import java.util.List;
+import java.util.*;
 import java.util.logging.Logger;
 
 import static jhi.germinate.server.database.codegen.tables.ViewTableGroups.*;
@@ -30,7 +32,7 @@ public class GroupTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public PaginatedResult<List<ViewTableGroups>> getJson(PaginatedRequest request)
+	public PaginatedResult<List<ViewTableGroupsEnriched>> getJson(PaginatedRequest request)
 			throws SQLException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -39,7 +41,11 @@ public class GroupTableResource extends BaseResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectSelectStep<Record> select = context.select();
+			// COUSIN: the columns known to the generated classes and whether it is a reference group (group_is_reference,
+			// unknown to them: jOOQ only selects the known ones)
+			List<SelectFieldOrAsterisk> fields = new ArrayList<>(Arrays.asList(VIEW_TABLE_GROUPS.fields()));
+			fields.add(DSL.field(DSL.name(VIEW_TABLE_GROUPS.getName(), "group_is_reference"), Boolean.class).as("group_is_reference"));
+			SelectSelectStep<Record> select = context.select(fields);
 
 			if (previousCount == -1)
 				select.hint("SQL_CALC_FOUND_ROWS");
@@ -52,9 +58,13 @@ public class GroupTableResource extends BaseResource
 			// Filter here!
 			where(from, filters, true);
 
-			List<ViewTableGroups> result = setPaginationAndOrderBy(from)
-					.fetch()
-					.into(ViewTableGroups.class);
+			List<ViewTableGroupsEnriched> result = new ArrayList<>();
+			for (Record r : setPaginationAndOrderBy(from).fetch())
+			{
+				ViewTableGroupsEnriched g = r.into(ViewTableGroupsEnriched.class);
+				g.setGroupIsReference(Boolean.TRUE.equals(r.get("group_is_reference", Boolean.class)));
+				result.add(g);
+			}
 
 
 			result.forEach(g -> {

@@ -35,6 +35,8 @@ public class ClientConfiguration
 	private String             analyticsSystem;
 	// COUSIN: maintenance (everything blocked except for the administrators)
 	private Boolean            maintenanceEnabled;
+	// COUSIN: Gravatar (the profile pictures of the users)
+	private Boolean            gravatarEnabled;
 	// COUSIN: when this instance of Germinate started (a restart changes it: the page restarting it waits for that)
 	private Long               serverStarted;
 	private String             gatekeeperUrl;

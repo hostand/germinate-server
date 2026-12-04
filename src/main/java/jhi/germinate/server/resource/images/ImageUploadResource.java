@@ -139,7 +139,55 @@ public class ImageUploadResource
 				return false;
 			}
 
+			// COUSIN: a group has one image, its icon: an SVG (the home page draws it in the colour of the theme), a JPEG or
+			// a PNG
+			boolean isGroup = Objects.equals(imageType.getReferenceTable(), "groups");
+			String groupExtension = extension.toLowerCase(Locale.ROOT);
+			boolean isSvg = Objects.equals(groupExtension, "svg");
+			if (isGroup && !isSvg && !Arrays.asList("jpg", "jpeg", "png").contains(groupExtension))
+			{
+				resp.sendError(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode());
+				return false;
+			}
+
 			Files.copy(fileIs, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+
+			if (isGroup)
+			{
+				// Not an SVG, or an SVG that runs code (scripts, event handlers, embedded HTML); a JPEG or PNG the server cannot
+				// read: refused, its file removed
+				if (isSvg ? !isSafeSvg(targetFile) : !isReadableImage(targetFile))
+				{
+					Files.deleteIfExists(targetFile.toPath());
+					resp.sendError(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode());
+					return false;
+				}
+
+				// The previous image of the group replaced: its records and files removed
+				File databaseFolder = folder.getParentFile();
+				for (ImagesRecord old : context.selectFrom(IMAGES)
+											  .where(IMAGES.IMAGETYPE_ID.eq(imageType.getId()))
+											  .and(IMAGES.FOREIGN_ID.eq(foreignId))
+											  .fetch())
+				{
+					File oldFile = new File(databaseFolder, old.getPath());
+					if (FileUtils.isSubDirectory(databaseFolder, oldFile))
+					{
+						Files.deleteIfExists(oldFile.toPath());
+						Files.deleteIfExists(new File(oldFile.getParentFile(), "thumbnail-" + oldFile.getName()).toPath());
+					}
+					old.delete();
+				}
+
+				ImagesRecord image = context.newRecord(IMAGES);
+				image.setForeignId(foreignId);
+				image.setImagetypeId(imageType.getId());
+				image.setPath("upload/" + targetFile.getName());
+				image.setDescription(((GroupsRecord) record.into(GROUPS)).getName());
+				image.store();
+
+				return true;
+			}
 
 			// COUSIN: only images the server can read (its thumbnails, its EXIF data): e.g. a WebP image named .png is
 			// refused (Unsupported Media Type), its file removed
@@ -162,6 +210,30 @@ public class ImageUploadResource
 			image.store();
 
 			return true;
+		}
+	}
+
+	/**
+	 * COUSIN: whether the file is an SVG without code: no script, event handler (on...=), javascript: link or embedded
+	 * HTML (foreignObject)
+	 */
+	private static boolean isSafeSvg(File file)
+	{
+		try
+		{
+			if (file.length() > 1024 * 1024)
+				return false;
+			String content = new String(Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+			if (!content.contains("<svg"))
+				return false;
+			return !content.contains("<script")
+				&& !content.contains("<foreignobject")
+				&& !content.contains("javascript:")
+				&& !java.util.regex.Pattern.compile("\\son[a-z]+\\s*=").matcher(content).find();
+		}
+		catch (IOException e)
+		{
+			return false;
 		}
 	}
 

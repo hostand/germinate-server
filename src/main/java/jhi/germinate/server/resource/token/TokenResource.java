@@ -112,6 +112,9 @@ public class TokenResource extends ContextResource
 			if (response.isSuccessful() && token != null)
 			{
 				user.setId(token.getId());
+				// The name and the email of the user (from Gatekeeper), returned in the token of Germinate below
+				user.setFullName(token.getFullName());
+				user.setEmailAddress(token.getEmail());
 				retrofit2.Response<PaginatedResult<List<ViewUserPermissions>>> permissions = GatekeeperClient.get().getUserPermissions(token.getId(), Database.getDatabaseServer(), Database.getDatabaseName(), 0, Integer.MAX_VALUE).execute();
 
 				if (permissions.isSuccessful() && permissions.body() != null)

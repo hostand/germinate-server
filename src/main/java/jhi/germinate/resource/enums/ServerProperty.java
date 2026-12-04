@@ -70,6 +70,8 @@ public enum ServerProperty
 	ANALYTICS_SYSTEM("analytics.system", null, false),
 	// COUSIN: maintenance: everything blocked except for the administrators (pages and data requests)
 	MAINTENANCE_ENABLED("maintenance.enabled", "false", false),
+	// COUSIN: Gravatar: the profile pictures of the users from Gravatar (by the hash of their email)
+	GRAVATAR_ENABLED("gravatar.enabled", "false", false),
 	GRIDSCORE_URL("gridscore.url", "https://gridscore.hutton.ac.uk", false),
 	HELIUM_URL("helium.url", "https://helium.hutton.ac.uk/", false),
 	FIELDHUB_URL("fieldhub.url", "https://ics.hutton.ac.uk/fieldhub/", false),

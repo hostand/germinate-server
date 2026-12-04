@@ -2,17 +2,20 @@ package jhi.germinate.server.resource.backup;
 
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
+import jhi.germinate.resource.BackupOverview;
 import jhi.germinate.resource.BackupResult;
 import jhi.germinate.resource.enums.*;
 import jhi.germinate.server.*;
 import jhi.germinate.server.resource.*;
 import jhi.germinate.server.util.*;
+import jhi.germinate.server.util.tasks.*;
 
 import java.io.*;
 import java.nio.file.Files;
 import java.sql.*;
 import java.text.*;
 import java.util.*;
+import java.util.stream.Stream;
 
 @Path("backup")
 public class BackupResource extends ContextResource
@@ -56,7 +59,72 @@ public class BackupResource extends ContextResource
 						   .toList();
 		}
 
-		return Response.ok(result).build();
+		// COUSIN: the backups and the storage of the server (the disk and the folders of the data directory)
+		return Response.ok(new BackupOverview().setBackups(result).setStorage(getStorage())).build();
+	}
+
+	// COUSIN: the disk of the data directory and the space of its folders
+	private static BackupOverview.Storage getStorage()
+	{
+		File external = new File(PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL));
+		return new BackupOverview.Storage()
+				.setDiskTotal(external.getTotalSpace())
+				.setDiskFree(external.getFreeSpace())
+				.setDiskUsable(external.getUsableSpace())
+				.setBackups(getFolderSize(new File(external, "backups")))
+				.setImages(getFolderSize(new File(external, "images")))
+				.setFileresources(getFolderSize(new File(external, "data")))
+				.setAsync(getFolderSize(new File(external, "async")))
+				.setTemp(getFolderSize(TempFolderCleanupTask.getFolder()));
+	}
+
+	/**
+	 * COUSIN: empties the folder "async" (the files of the exports and imports, except the ones of the jobs waiting or
+	 * running: their jobs taken out of the lists of their users) or "temp" (the temporary folder of this Germinate) at
+	 * once. Answers the storage after it.
+	 */
+	@DELETE
+	@Path("/storage/{folder}")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.ADMIN)
+	public Response deleteStorageFolder(@PathParam("folder") String folder)
+	{
+		if ("async".equals(folder))
+			AsyncFolderCleanupTask.clean(0);
+		else if ("temp".equals(folder))
+			TempFolderCleanupTask.clean(0, true);
+		else
+			return Response.status(Response.Status.NOT_FOUND).build();
+
+		return Response.ok(getStorage()).build();
+	}
+
+	// The size of the files of a folder and its subfolders (0 when it does not exist or can not be read)
+	private static long getFolderSize(File folder)
+	{
+		if (!folder.exists() || !folder.isDirectory())
+			return 0;
+
+		try (Stream<java.nio.file.Path> paths = Files.walk(folder.toPath()))
+		{
+			return paths.filter(Files::isRegularFile)
+						.mapToLong(p -> {
+							try
+							{
+								return Files.size(p);
+							}
+							catch (IOException e)
+							{
+								return 0;
+							}
+						})
+						.sum();
+		}
+		catch (IOException | UncheckedIOException e)
+		{
+			return 0;
+		}
 	}
 
 	@PUT

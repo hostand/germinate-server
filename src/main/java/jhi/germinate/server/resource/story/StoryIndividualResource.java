@@ -6,7 +6,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import jhi.germinate.resource.enums.*;
 import jhi.germinate.server.*;
-import jhi.germinate.server.database.codegen.tables.pojos.ViewTableStories;
+import jhi.germinate.resource.ViewTableStoriesEnriched;
 import jhi.germinate.server.database.codegen.tables.records.*;
 import jhi.germinate.server.database.pojo.*;
 import jhi.germinate.server.resource.ContextResource;
@@ -76,6 +76,9 @@ public class StoryIndividualResource extends ContextResource
 				}
 			}
 
+			// COUSIN: the datasets/groups the story needs: those of the steps left
+			updateRequirements(context, story);
+
 			return Response.ok().build();
 		}
 	}
@@ -139,58 +142,6 @@ public class StoryIndividualResource extends ContextResource
 				}
 			}
 
-			if (story.getRequirements() != null)
-			{
-				story.setRequirements(new StoryRequirements()
-											  .setDatasetIds(new HashSet<>())
-											  .setGroupIds(new HashSet<>()));
-			}
-
-			if (config.getRouter() != null)
-			{
-				RouterConfig r = config.getRouter();
-				if (r.getParams() != null)
-				{
-					if (r.getParams().containsKey("datasetId"))
-					{
-						try
-						{
-							story.getRequirements().getDatasetIds().add(Integer.parseInt(r.getParams().get("datasetId")));
-						}
-						catch (Exception e)
-						{
-							// Do nothing here
-						}
-					}
-					if (r.getParams().containsKey("datasetIds"))
-					{
-						try
-						{
-							String[] parts = r.getParams().get("datasetIds").split(",");
-							for (String p : parts)
-								story.getRequirements().getDatasetIds().add(Integer.parseInt(p));
-						}
-						catch (Exception e)
-						{
-							// Do nothing here
-						}
-					}
-					if (r.getParams().containsKey("groupId"))
-					{
-						try
-						{
-							story.getRequirements().getGroupIds().add(Integer.parseInt(r.getParams().get("groupId")));
-						}
-						catch (Exception e)
-						{
-							// Do nothing here
-						}
-					}
-				}
-
-				story.store(STORIES.REQUIREMENTS);
-			}
-
 			StorystepsRecord newStep = context.newRecord(STORYSTEPS);
 			newStep.setName(stepName);
 			newStep.setDescription(stepDescription);
@@ -198,6 +149,11 @@ public class StoryIndividualResource extends ContextResource
 			newStep.setStoryIndex(storyIndex);
 			newStep.setPageConfig(config);
 			boolean successful = newStep.store() > 0;
+
+			// COUSIN: the datasets/groups the story needs, from all its steps (their route and the datasets of their page
+			// state, pageDetails.datasetIds). Upstream reset them whenever there were some (each step dropped those of the
+			// steps before it) and left them null on a new story (the first step on a dataset page: NullPointerException)
+			updateRequirements(context, story);
 
 			if (image != null)
 			{
@@ -221,12 +177,16 @@ public class StoryIndividualResource extends ContextResource
 				ImagesRecord imagesRecord = context.newRecord(IMAGES);
 				imagesRecord.setForeignId(story.getId());
 				imagesRecord.setImagetypeId(imageType.getId());
-				imagesRecord.setDescription(targetFile.getName());
+				// COUSIN: the description of the step (was the name of the file); its name is the name of the step (the view
+				// of the images); the tags of the story
+				imagesRecord.setDescription(stepDescription);
 				imagesRecord.setPath("upload/" + targetFile.getName());
 				imagesRecord.store();
 
 				newStep.setImageId(imagesRecord.getId());
 				newStep.store(STORYSTEPS.IMAGE_ID);
+
+				StoryImageTags.add(context, Collections.singletonList(imagesRecord.getId()), StoryTags.parse(context.select(StoryTags.FIELD).from(STORIES).where(STORIES.ID.eq(storyId)).fetchOne(StoryTags.FIELD)));
 			}
 
 			if (successful)
@@ -246,7 +206,9 @@ public class StoryIndividualResource extends ContextResource
 							  @FormDataParam("storyCreatedOn") String storyCreatedOn,
 							  @FormDataParam("publicationId") Integer publicationId,
 							  @FormDataParam("storyVisibility") Boolean storyVisibility,
-							  @FormDataParam("storyFeatured") Boolean storyFeatured)
+							  @FormDataParam("storyFeatured") Boolean storyFeatured,
+							  @FormDataParam("storySlug") String storySlug,
+							  @FormDataParam("storyTags") String storyTags)
 			throws SQLException, IOException
 	{
 		if (StringUtils.isEmpty(storyName) || StringUtils.isEmpty(storyDescription))
@@ -262,6 +224,11 @@ public class StoryIndividualResource extends ContextResource
 		{
 			d = new Date();
 		}
+
+		// COUSIN: the slug of the link of the story (#/story/<slug>), optional
+		storySlug = normalizeSlug(storySlug);
+		if (storySlug != null && !isValidSlug(storySlug))
+			return Response.status(Response.Status.BAD_REQUEST).build();
 
 		if (storyVisibility == null)
 			storyVisibility = false;
@@ -282,6 +249,9 @@ public class StoryIndividualResource extends ContextResource
 					return Response.status(Response.Status.NOT_FOUND).build();
 			}
 
+			if (storySlug != null && isSlugTaken(context, storySlug, null))
+				return Response.status(Response.Status.CONFLICT).build();
+
 			StoriesRecord story = context.newRecord(STORIES);
 			story.setName(storyName);
 			story.setDescription(storyDescription);
@@ -291,6 +261,12 @@ public class StoryIndividualResource extends ContextResource
 			story.setPublicationId(publicationId);
 			story.setUserId(userDetails.getId());
 			boolean successful = story.store() > 0;
+
+			if (successful)
+				context.update(STORIES)
+					   .set(SLUG, storySlug)
+					   .set(StoryTags.FIELD, StoryTags.toJson(StoryTags.parse(storyTags)))
+					   .where(STORIES.ID.eq(story.getId())).execute();
 
 			if (image != null)
 			{
@@ -314,12 +290,16 @@ public class StoryIndividualResource extends ContextResource
 				ImagesRecord imagesRecord = context.newRecord(IMAGES);
 				imagesRecord.setForeignId(story.getId());
 				imagesRecord.setImagetypeId(imageType.getId());
-				imagesRecord.setDescription(targetFile.getName());
+				// COUSIN: the description of the story (was the name of the file); its name is the name of the story (the view
+				// of the images); the tags of the story
+				imagesRecord.setDescription(storyDescription);
 				imagesRecord.setPath("upload/" + targetFile.getName());
 				imagesRecord.store();
 
 				story.setImageId(imagesRecord.getId());
 				story.store(STORIES.IMAGE_ID);
+
+				StoryImageTags.add(context, Collections.singletonList(imagesRecord.getId()), StoryTags.parse(storyTags));
 			}
 
 			if (successful)
@@ -333,10 +313,15 @@ public class StoryIndividualResource extends ContextResource
 	@Path("/{storyId:\\d+}")
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public Response patchStory(@PathParam("storyId") Integer storyId, ViewTableStories update)
+	public Response patchStory(@PathParam("storyId") Integer storyId, ViewTableStoriesEnriched update)
 			throws SQLException, IOException
 	{
 		if (storyId == null || update == null || StringUtils.isEmpty(update.getStoryName()) || StringUtils.isEmpty(update.getStoryDescription()))
+			return Response.status(Response.Status.BAD_REQUEST).build();
+
+		// COUSIN: the slug of the link of the story (#/story/<slug>), optional
+		String slug = normalizeSlug(update.getStorySlug());
+		if (slug != null && !isValidSlug(slug))
 			return Response.status(Response.Status.BAD_REQUEST).build();
 
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -344,6 +329,9 @@ public class StoryIndividualResource extends ContextResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+
+			if (slug != null && isSlugTaken(context, slug, storyId))
+				return Response.status(Response.Status.CONFLICT).build();
 
 			if (update.getPublicationId() != null)
 			{
@@ -356,7 +344,7 @@ public class StoryIndividualResource extends ContextResource
 			StoriesRecord story = context.selectFrom(STORIES)
 										 .where(STORIES.ID.eq(storyId))
 										 .and(STORIES.VISIBILITY.eq(true)
-																.or(STORIES.USER_ID.ge(userDetails.getId())))
+																.or(STORIES.USER_ID.eq(userDetails.getId())))
 										 .fetchAny();
 
 			if (story == null)
@@ -369,7 +357,22 @@ public class StoryIndividualResource extends ContextResource
 			story.setPublicationId(update.getPublicationId());
 			story.setCreatedOn(update.getStoryCreatedOn());
 
-			return Response.ok(story.store() > 0).build();
+			boolean stored = story.store() > 0;
+			List<String> tags = StoryTags.normalize(update.getStoryTags());
+			context.update(STORIES)
+				   .set(SLUG, slug)
+				   .set(StoryTags.FIELD, StoryTags.toJson(tags))
+				   .where(STORIES.ID.eq(storyId)).execute();
+
+			// COUSIN: the tags of the story on its images too (its cover and those of its steps); added only, the tags
+			// given to an image by hand stay
+			List<Integer> imageIds = new ArrayList<>();
+			if (story.getImageId() != null)
+				imageIds.add(story.getImageId());
+			imageIds.addAll(context.select(STORYSTEPS.IMAGE_ID).from(STORYSTEPS).where(STORYSTEPS.STORY_ID.eq(storyId)).and(STORYSTEPS.IMAGE_ID.isNotNull()).fetchInto(Integer.class));
+			StoryImageTags.add(context, imageIds, tags);
+
+			return Response.ok(stored).build();
 		}
 	}
 
@@ -422,6 +425,78 @@ public class StoryIndividualResource extends ContextResource
 			}
 
 			return Response.ok().build();
+		}
+	}
+
+	// COUSIN: the slug column of the stories (unknown to the generated classes)
+	private static final Field<String> SLUG    = DSL.field(DSL.name("stories", "slug"), String.class);
+	private static final String        SLUG_RE = "^[a-z0-9]+(-[a-z0-9]+)*$";
+
+	private static String normalizeSlug(String slug)
+	{
+		if (slug == null)
+			return null;
+		slug = slug.trim().toLowerCase(Locale.ROOT);
+		return slug.isEmpty() ? null : slug;
+	}
+
+	private static boolean isValidSlug(String slug)
+	{
+		return slug.length() <= 100 && slug.matches(SLUG_RE);
+	}
+
+	private static boolean isSlugTaken(DSLContext context, String slug, Integer exceptStoryId)
+	{
+		Condition c = SLUG.eq(slug);
+		if (exceptStoryId != null)
+			c = c.and(STORIES.ID.ne(exceptStoryId));
+		return context.fetchExists(STORIES, c);
+	}
+
+	/**
+	 * COUSIN: the datasets and groups a story needs, from all its steps: the route parameters (datasetId, datasetIds,
+	 * groupId) and the datasets of the page state saved with the step (pageDetails.datasetIds, comma separated).
+	 */
+	private static void updateRequirements(DSLContext context, StoriesRecord story)
+	{
+		Set<Integer> datasetIds = new HashSet<>();
+		Set<Integer> groupIds = new HashSet<>();
+
+		for (StorystepsRecord step : context.selectFrom(STORYSTEPS).where(STORYSTEPS.STORY_ID.eq(story.getId())).fetch())
+		{
+			StoryStepConfig config = step.getPageConfig();
+			if (config == null)
+				continue;
+
+			RouterConfig r = config.getRouter();
+			if (r != null && r.getParams() != null)
+			{
+				addIds(datasetIds, r.getParams().get("datasetId"));
+				addIds(datasetIds, r.getParams().get("datasetIds"));
+				addIds(groupIds, r.getParams().get("groupId"));
+			}
+			if (config.getPageDetails() != null)
+				addIds(datasetIds, config.getPageDetails().get("datasetIds"));
+		}
+
+		story.setRequirements(new StoryRequirements().setDatasetIds(datasetIds).setGroupIds(groupIds));
+		story.store(STORIES.REQUIREMENTS);
+	}
+
+	private static void addIds(Set<Integer> target, String value)
+	{
+		if (StringUtils.isEmpty(value))
+			return;
+		for (String p : value.split(","))
+		{
+			try
+			{
+				target.add(Integer.parseInt(p.trim()));
+			}
+			catch (NumberFormatException e)
+			{
+				// Not an id: left out
+			}
 		}
 	}
 }

@@ -24,6 +24,7 @@ import jhi.germinate.server.database.codegen.enums.DataImportJobsStatus;
 import jhi.germinate.server.database.codegen.routines.DatasetMeta;
 import jhi.germinate.server.database.pojo.ImportResult;
 import jhi.germinate.server.util.ApplicationListener;
+import jhi.germinate.server.util.importer.CousinImportPermissions;
 import org.jooq.DSLContext;
 
 import java.io.*;
@@ -83,6 +84,11 @@ public class DatasetImportJobCheckerTask implements Runnable
 							   }
 
 							   j.store(DATA_IMPORT_JOBS.STATUS, DATA_IMPORT_JOBS.FEEDBACK);
+
+						   // COUSIN: an import done (not the check of its file): its user and its groups get the permission on its
+						   // datasets when they are not public
+						   if (Boolean.TRUE.equals(j.getImported()))
+							   CousinImportPermissions.grant(context, j.getId(), j.getUserId(), j.getDatasetstateId());
 						   }
 					   }
 					   catch (Exception e)
