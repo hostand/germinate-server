@@ -232,6 +232,43 @@ public class GatekeeperClient
 		service = retrofit.create(GatekeeperService.class);
 	}
 
+	/**
+	 * COUSIN: a new password for a user (Gatekeeper's own "forgot password": POST passwordreset with the username and
+	 * e-mail address; Gatekeeper sets a new password and e-mails it). Public in Gatekeeper, so sent without the token,
+	 * through the address the server uses for Gatekeeper (the internal one, not the browser's).
+	 *
+	 * @return the HTTP status code of Gatekeeper (200: done; 404: no such user with that e-mail), -1 when not reached
+	 */
+	public static int resetPassword(PasswordResetRequest request)
+	{
+		if (StringUtils.isEmpty(url) || request == null)
+			return -1;
+
+		OkHttpClient.Builder builder = new OkHttpClient.Builder()
+				.readTimeout(30, TimeUnit.SECONDS)
+				.callTimeout(30, TimeUnit.SECONDS)
+				.connectTimeout(20, TimeUnit.SECONDS)
+				.writeTimeout(20, TimeUnit.SECONDS);
+		allowSelfSignedCertificates(builder);
+		OkHttpClient client = builder.build();
+
+		String json = new com.google.gson.Gson().toJson(request);
+		Request httpRequest = new Request.Builder()
+				.url(url + "passwordreset")
+				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), json))
+				.build();
+
+		try (okhttp3.Response response = client.newCall(httpRequest).execute())
+		{
+			return response.code();
+		}
+		catch (IOException e)
+		{
+			Logger.getLogger("").info(e.getMessage());
+			return -1;
+		}
+	}
+
 	public static synchronized GatekeeperService get()
 	{
 		if (token == null || token.getCreatedOn() + token.getLifetime() < System.currentTimeMillis())
