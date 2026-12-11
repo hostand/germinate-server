@@ -86,6 +86,9 @@ public enum ServerProperty
 	GENESYS_URL("genesys.url", null, false),
 	GENESYS_CLIENT_ID("genesys.client.id", null, false),
 	GENESYS_CLIENT_SECRET("genesys.client.secret", null, false),
+	// COUSIN: the Genesys integration (Settings > Advanced > Integrations): on/off and its API token (Authorization: API-Token)
+	GENESYS_ENABLED("genesys.enabled", "false", false),
+	GENESYS_API_TOKEN("genesys.api.token", null, false),
 	EMAIL_USERNAME("email.username", null, false),
 	EMAIL_PASSWORD("email.password", null, false),
 	EMAIL_SERVER("email.server", null, false),

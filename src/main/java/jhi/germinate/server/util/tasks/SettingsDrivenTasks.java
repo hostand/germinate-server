@@ -11,7 +11,7 @@ import java.util.logging.*;
  * (the server reads config.properties again a second after it is saved): a change in the Settings page is used at once,
  * without a restart. Before, each was scheduled once at start with the settings read then.
  * <ul>
- * <li>PDCI: every 4 hours while enabled (at once when switched on)</li>
+ * <li>PDCI: every 4 hours while enabled (at once when switched on), and after the passport data changed (CousinPdci)</li>
  * <li>Hidden pages autodiscovery: every hour while enabled (at once when switched on; switched off: none hidden by it)</li>
  * <li>Gatekeeper users: every 5 minutes while a Gatekeeper URL is set</li>
  * <li>Async and temp folders cleanup: every "delete after hours" hours while set</li>
@@ -44,6 +44,8 @@ public class SettingsDrivenTasks implements Runnable
 		boolean pdci = PropertyWatcher.getBoolean(ServerProperty.PDCI_ENABLED);
 		if (pdci && (!pdciWasOn || due(pdciLast, now, 4 * HOUR)))
 			pdciLast = runTask(new PDCITask(), now);
+		else if (pdci)
+			runTask(CousinPdci::runIfRequested, now);
 		pdciWasOn = pdci;
 
 		// Hidden pages autodiscovery

@@ -44,9 +44,9 @@ public class BaseDatasetTableResource extends ExportResource implements IFiltere
 			// Filter here!
 			where(from, filters, true);
 
-			List<ViewTableDatasets> result = setPaginationAndOrderBy(from)
+			List<ViewTableDatasets> result = new ArrayList<>(setPaginationAndOrderBy(from)
 				.fetch()
-				.into(ViewTableDatasets.class);
+				.into(CousinDataset.class)); // COUSIN: with the creator (dataset_created_by)
 
 			Set<Integer> acceptedLicenses = AuthenticationFilter.getAcceptedLicenses(req);
 

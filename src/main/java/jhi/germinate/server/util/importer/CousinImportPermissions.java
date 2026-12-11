@@ -49,7 +49,7 @@ public class CousinImportPermissions
 	 */
 	public static void grant(DSLContext context, Integer jobId, Integer userId, Integer datasetStateId)
 	{
-		if (jobId == null || datasetStateId == null || datasetStateId == STATE_PUBLIC)
+		if (jobId == null || datasetStateId == null)
 			return;
 
 		try
@@ -74,6 +74,10 @@ public class CousinImportPermissions
 					   .and(DATASETS.CREATED_BY.isNull())
 					   .execute();
 			}
+
+			// Public: everybody sees them, only their creator is kept (editing: creator and administrators)
+			if (datasetStateId == STATE_PUBLIC)
+				return;
 
 			// Hidden: only their creator (and the administrators) see them, permissions do not count
 			if (datasetStateId == STATE_HIDDEN)

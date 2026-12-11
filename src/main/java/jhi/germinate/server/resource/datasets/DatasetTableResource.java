@@ -54,7 +54,8 @@ public class DatasetTableResource extends BaseDatasetTableResource
 	/**
 	 * COUSIN: the datasets a user (not an administrator: they see all of them) can see:
 	 * - public: everybody;
-	 * - private: the users given a permission on the dataset and the members of the user groups given one;
+	 * - private: the users given a permission on the dataset and the members of the user groups given one (the preset
+	 * group Registered Users: every signed-in user, see CousinRegisteredUsers);
 	 * - hidden: only its creator (datasets.created_by; an import sets it to the importing user): permissions do not count.
 	 */
 	public static Condition getVisibilityCondition(DSLContext context, AuthenticationFilter.UserDetails userDetails)
@@ -64,7 +65,9 @@ public class DatasetTableResource extends BaseDatasetTableResource
 												.leftJoin(USERGROUPMEMBERS).on(USERGROUPMEMBERS.USERGROUP_ID.eq(USERGROUPS.ID))
 												.where(DATASETPERMISSIONS.DATASET_ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
 												.and(USERGROUPMEMBERS.USER_ID.eq(userDetails.getId())
-																			 .or(DATASETPERMISSIONS.USER_ID.eq(userDetails.getId()))));
+																			 .or(DATASETPERMISSIONS.USER_ID.eq(userDetails.getId()))
+																			 // COUSIN: the preset group Registered Users: every signed-in user
+																			 .or(CousinRegisteredUsers.grants(DATASETPERMISSIONS.GROUP_ID, userDetails))));
 		Condition created = DSL.exists(context.selectOne().from(DATASETS)
 											  .where(DATASETS.ID.eq(VIEW_TABLE_DATASETS.DATASET_ID))
 											  .and(DATASETS.CREATED_BY.eq(userDetails.getId())));

@@ -16,6 +16,19 @@ public class ViewMcpd
 {
 	private Integer    id;
 	private String     puid;
+	// COUSIN: conservation of the germplasm (E ex-situ, I in-situ), EURISCO and in-situ descriptors (V4.26.12.08.200);
+	// POPSRC, SITEPROT and CONSACTION: their codes as "0;2;3"
+	private String     conservation;
+	private String     nicode;
+	private String     instname;
+	private String     liaisoncode;
+	private String     liaisonname;
+	private String     acceurl;
+	private Integer    aegisstat;
+	private Integer    historic;
+	private String     popsrc;
+	private String     siteprot;
+	private String     consaction;
 	private String     instcode;
 	private String     accenumb;
 	private String     collnumb;

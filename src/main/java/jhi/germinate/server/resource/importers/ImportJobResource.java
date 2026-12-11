@@ -33,7 +33,7 @@ public class ImportJobResource extends ContextResource implements AsyncResource
 	@Produces(MediaType.APPLICATION_JSON)
 	@Secured
 	@PermitAll
-	public List<DataImportJobs> postImportJob(UuidRequest request)
+	public List<CousinImportJob> postImportJob(UuidRequest request)
 			throws SQLException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -52,8 +52,25 @@ public class ImportJobResource extends ContextResource implements AsyncResource
 			else
 				step.and(DATA_IMPORT_JOBS.UUID.in(request.getUuids()));
 
-			return step.orderBy(DATA_IMPORT_JOBS.UPDATED_ON.desc())
-					   .fetchInto(DataImportJobs.class);
+			// COUSIN: the imports from Genesys with their progress while they run
+			List<CousinImportJob> jobs = step.orderBy(DATA_IMPORT_JOBS.UPDATED_ON.desc())
+											 .fetchInto(CousinImportJob.class);
+			jobs.forEach(j -> {
+				if (CousinGenesysImport.isJob(j.getJobId()))
+					j.cousinProgress = CousinGenesysImport.progress(j.getUuid());
+			});
+			return jobs;
+		}
+	}
+
+	/** COUSIN: an import job with the progress of an import from Genesys (CousinGenesysImport) while it runs */
+	public static class CousinImportJob extends DataImportJobs
+	{
+		public Map<String, Object> cousinProgress;
+
+		public Map<String, Object> getCousinProgress()
+		{
+			return cousinProgress;
 		}
 	}
 

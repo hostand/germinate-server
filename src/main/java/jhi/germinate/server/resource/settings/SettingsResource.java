@@ -129,6 +129,8 @@ public class SettingsResource
 				.setFilesDeleteAfterHoursTemp(PropertyWatcher.getInteger(ServerProperty.FILES_DELETE_AFTER_HOURS_TEMP))
 				.setGatekeeperUsername(PropertyWatcher.get(ServerProperty.GATEKEEPER_USERNAME))
 				.setGatekeeperPassword(PropertyWatcher.get(ServerProperty.GATEKEEPER_PASSWORD))
+				.setGenesysEnabled(PropertyWatcher.getBoolean(ServerProperty.GENESYS_ENABLED))
+				.setGenesysApiToken(PropertyWatcher.get(ServerProperty.GENESYS_API_TOKEN))
 				.setGatekeeperRegistrationRequiresApproval(PropertyWatcher.getBoolean(ServerProperty.GATEKEEPER_REGISTRATION_REQUIRES_APPROVAL))
 				.setPdciEnabled(PropertyWatcher.getBoolean(ServerProperty.PDCI_ENABLED))
 				.setDatabaseBackupEveryDays(PropertyWatcher.getInteger(ServerProperty.DATABASE_BACKUP_EVERY_DAYS))
@@ -149,6 +151,7 @@ public class SettingsResource
 			  .setExternalLinkTemplate(PropertyWatcher.get(ServerProperty.EXTERNAL_LINK_TEMPLATE))
 			  .setShowGdprNotification(PropertyWatcher.getBoolean(ServerProperty.GRPD_NOTIFICATION_ENABLED))
 			  .setGoogleAnalyticsKey(PropertyWatcher.get(ServerProperty.GOOGLE_ANALYTICS_KEY))
+			  .setGenesysUrl(PropertyWatcher.get(ServerProperty.GENESYS_URL))
 			  .setHiddenColumns(new HiddenColumns()
 					  .setGermplasm(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM, String.class))
 					  .setGermplasmAttributes(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM_ATTRIBUTES, String.class))
@@ -222,6 +225,11 @@ public class SettingsResource
 		PropertyWatcher.setInteger(ServerProperty.FILES_DELETE_AFTER_HOURS_TEMP, config.getFilesDeleteAfterHoursTemp());
 		PropertyWatcher.set(ServerProperty.GATEKEEPER_USERNAME, config.getGatekeeperUsername());
 		PropertyWatcher.set(ServerProperty.GATEKEEPER_PASSWORD, config.getGatekeeperPassword());
+		// COUSIN: the Genesys integration (the token kept while switched off)
+		PropertyWatcher.setBoolean(ServerProperty.GENESYS_ENABLED, config.getGenesysEnabled() != null && config.getGenesysEnabled());
+		// COUSIN: the address of the Genesys API (empty: the default of CousinGenesys; no slash at the end, the paths are added to it)
+		PropertyWatcher.set(ServerProperty.GENESYS_URL, StringUtils.isEmpty(config.getGenesysUrl()) ? null : config.getGenesysUrl().trim().replaceAll("/+$", ""));
+		PropertyWatcher.set(ServerProperty.GENESYS_API_TOKEN, StringUtils.isEmpty(config.getGenesysApiToken()) ? null : config.getGenesysApiToken().trim());
 		PropertyWatcher.setBoolean(ServerProperty.GATEKEEPER_REGISTRATION_REQUIRES_APPROVAL, config.getGatekeeperRegistrationRequiresApproval());
 		PropertyWatcher.setBoolean(ServerProperty.PDCI_ENABLED, config.getPdciEnabled());
 		PropertyWatcher.setPropertyList(ServerProperty.COLORS_CHART, config.getColorsCharts());

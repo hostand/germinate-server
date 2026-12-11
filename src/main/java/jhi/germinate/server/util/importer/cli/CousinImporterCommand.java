@@ -11,7 +11,9 @@ import java.util.concurrent.Callable;
 @CommandLine.Command(
 		name = "cousin-import",
 		subcommands = {
-				CousinClimateImporterCommand.class
+				CousinClimateImporterCommand.class,
+				CousinImageImporterCommand.class,
+				CousinGroupImporterCommand.class
 		},
 		mixinStandardHelpOptions = true
 )
@@ -20,7 +22,7 @@ public class CousinImporterCommand implements Callable<Integer>
 	@Override
 	public Integer call()
 	{
-		System.out.println("COUSIN imports: climate");
+		System.out.println("COUSIN imports: climate, image, group");
 		return 0;
 	}
 }

@@ -15,7 +15,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.jooq.Record;
 
 import java.sql.*;
-import java.util.List;
+import java.util.*;
 
 import static jhi.germinate.server.database.codegen.tables.ViewTableImages.*;
 
@@ -27,7 +27,7 @@ public class ImageTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public PaginatedResult<List<ViewTableImages>> getJson(PaginatedRequest request)
+	public PaginatedResult<List<CousinImage>> getJson(PaginatedRequest request)
 		throws SQLException
 	{
 		processRequest(request);
@@ -44,13 +44,48 @@ public class ImageTableResource extends BaseResource
 			// Filter here!
 			where(from, filters);
 
-			List<ViewTableImages> result = setPaginationAndOrderBy(from)
+			List<CousinImage> result = setPaginationAndOrderBy(from)
 				.fetch()
-				.into(ViewTableImages.class);
+				.into(CousinImage.class);
 
+			// Read right after the paged query: FOUND_ROWS() belongs to the last query of the connection
 			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
 
+			// COUSIN: the images from an external source (Genesys): the source and the address of the original
+			Map<Integer, CousinImage> byId = new HashMap<>();
+			result.forEach(i -> byId.put(i.getImageId(), i));
+			if (!byId.isEmpty())
+			{
+				String marks = String.join(",", Collections.nCopies(byId.size(), "?"));
+				context.fetch("SELECT image_id, source, url FROM cousin_image_sources WHERE image_id IN (" + marks + ")", byId.keySet().toArray())
+					   .forEach(r -> {
+						   CousinImage image = byId.get(r.get(0, Integer.class));
+						   if (image != null)
+						   {
+							   image.cousinSource = r.get(1, String.class);
+							   image.cousinSourceUrl = r.get(2, String.class);
+						   }
+					   });
+			}
+
 			return new PaginatedResult<>(result, count);
+		}
+	}
+
+	/** COUSIN: an image with where it came from (cousin_image_sources), when it came from an external source */
+	public static class CousinImage extends ViewTableImages
+	{
+		public String cousinSource;
+		public String cousinSourceUrl;
+
+		public String getCousinSource()
+		{
+			return cousinSource;
+		}
+
+		public String getCousinSourceUrl()
+		{
+			return cousinSourceUrl;
 		}
 	}
 }

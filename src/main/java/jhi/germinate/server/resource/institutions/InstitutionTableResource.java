@@ -1,5 +1,7 @@
 package jhi.germinate.server.resource.institutions;
 
+import jhi.germinate.resource.ViewTableInstitutionsWithCoordinates;
+import jhi.germinate.server.util.CousinInstitutionCoordinates;
 import jakarta.ws.rs.Path;
 import jhi.gatekeeper.resource.PaginatedResult;
 import jhi.germinate.resource.PaginatedRequest;
@@ -27,7 +29,7 @@ public class InstitutionTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public PaginatedResult<List<ViewTableInstitutions>> postInstitutionTable(PaginatedRequest request)
+	public PaginatedResult<List<ViewTableInstitutionsWithCoordinates>> postInstitutionTable(PaginatedRequest request)
 		throws SQLException
 	{
 		processRequest(request);
@@ -44,11 +46,15 @@ public class InstitutionTableResource extends BaseResource
 			// Filter here!
 			where(from, filters);
 
-			List<ViewTableInstitutions> result = setPaginationAndOrderBy(from)
+			// COUSIN: with the coordinates of the institutions
+			List<ViewTableInstitutionsWithCoordinates> result = setPaginationAndOrderBy(from)
 				.fetch()
-				.into(ViewTableInstitutions.class);
+				.into(ViewTableInstitutionsWithCoordinates.class);
 
+			// Read right after the paged query: FOUND_ROWS() belongs to the last query of the connection
 			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
+
+			CousinInstitutionCoordinates.fill(context, result);
 
 			return new PaginatedResult<>(result, count);
 		}

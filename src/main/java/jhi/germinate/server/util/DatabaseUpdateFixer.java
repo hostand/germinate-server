@@ -18,6 +18,33 @@ import static jhi.germinate.server.database.codegen.tables.Mapoverlays.*;
 
 public class DatabaseUpdateFixer
 {
+	/** COUSIN: the icons of the flagship crop groups (migration V4.26.12.07.100__cousin_presets.sql) */
+	private static final String[] PRESET_IMAGES = {"group-icon-wheat.svg", "group-icon-barley.svg", "group-icon-pea.svg", "group-icon-lettuce.svg", "group-icon-brassicas.svg"};
+
+	/**
+	 * COUSIN: copies the preset images (the icons of the flagship crop groups) to images/database/upload of the data
+	 * directory, where the migration points their rows. A file already there (e.g. replaced by hand) is kept.
+	 */
+	public static void installPresetImages()
+		throws IOException
+	{
+		File folder = new File(new File(new File(PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL), "images"), ImageResource.ImageType.database.name()), "upload");
+		folder.mkdirs();
+
+		for (String name : PRESET_IMAGES)
+		{
+			File target = new File(folder, name);
+			if (target.exists())
+				continue;
+
+			try (InputStream in = DatabaseUpdateFixer.class.getClassLoader().getResourceAsStream("jhi/germinate/server/presets/images/" + name))
+			{
+				if (in != null)
+					Files.copy(in, target.toPath());
+			}
+		}
+	}
+
 	/**
 	 * Migrates any climate overlays to mapoverlays. This couldn't be done in an SQL script, since we need to move files on the filesystem.
 	 * @throws IOException

@@ -100,6 +100,13 @@ public class DatasetResource extends ContextResource
 					return null;
 				}
 
+				// COUSIN: its creator and the administrators only (a data curator doesn't change those of the others)
+				if (!CousinFileresources.canEdit(userDetails, dataset.getCreatedBy()))
+				{
+					resp.sendError(Response.Status.FORBIDDEN.getStatusCode());
+					return null;
+				}
+
 				dataset.setName(updatedDataset.getName());
 				dataset.setDescription(updatedDataset.getDescription());
 				dataset.setLicenseId(updatedDataset.getLicenseId());
@@ -109,6 +116,9 @@ public class DatasetResource extends ContextResource
 				dataset.setDatasetStateId(updatedDataset.getDatasetStateId());
 				dataset.setHyperlink(updatedDataset.getHyperlink());
 				dataset.store();
+
+				// COUSIN: its resources take its state
+				CousinFileresources.syncWithDatasets(context);
 
 				AuthorizationFilter.refreshUserDatasetInfo(true);
 
@@ -144,6 +154,14 @@ public class DatasetResource extends ContextResource
 			try (Connection conn = Database.getConnection())
 			{
 				DSLContext context = Database.getContext(conn);
+
+				// COUSIN: its creator and the administrators only
+				Integer createdBy = context.select(DATASETS.CREATED_BY).from(DATASETS).where(DATASETS.ID.eq(datasetId)).fetchOne(DATASETS.CREATED_BY);
+				if (!CousinFileresources.canEdit(userDetails, createdBy))
+				{
+					resp.sendError(Response.Status.FORBIDDEN.getStatusCode());
+					return false;
+				}
 
 				context.deleteFrom(DATASETS).where(DATASETS.ID.eq(datasetId)).execute();
 

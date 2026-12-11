@@ -3,6 +3,7 @@ package jhi.germinate.server.resource.germplasm;
 import jhi.germinate.server.database.codegen.tables.Germinatebase;
 import jhi.germinate.server.resource.ExportResource;
 import jhi.germinate.server.util.CollectionUtils;
+import jhi.germinate.server.util.CousinMcpdColumns;
 import org.jooq.*;
 import org.jooq.impl.*;
 
@@ -35,6 +36,8 @@ public class GermplasmBaseResource extends ExportResource
 	public static String GERMPLASM_GID                    = "germplasm_gid";
 	public static String GERMPLASM_NUMBER                 = "germplasm_number";
 	public static String GERMPLASM_PUID                   = "germplasm_puid";
+	// COUSIN: E ex-situ, I in-situ
+	public static String CONSERVATION                     = "conservation";
 	public static String ENTITY_TYPE_ID                   = "entity_type_id";
 	public static String ENTITY_TYPE_NAME                 = "entity_type_name";
 	public static String ENTITY_PARENT_ID                 = "entity_parent_id";
@@ -74,6 +77,7 @@ public class GermplasmBaseResource extends ExportResource
 		COLUMNS.add(GERMPLASM_GID);
 		COLUMNS.add(GERMPLASM_NUMBER);
 		COLUMNS.add(GERMPLASM_PUID);
+		COLUMNS.add(CONSERVATION);
 		COLUMNS.add(ENTITY_TYPE_ID);
 		COLUMNS.add(ENTITY_TYPE_NAME);
 		COLUMNS.add(ENTITY_PARENT_ID);
@@ -122,6 +126,7 @@ public class GermplasmBaseResource extends ExportResource
 															  GERMINATEBASE.GENERAL_IDENTIFIER.as(GERMPLASM_GID),
 															  GERMINATEBASE.NUMBER.as(GERMPLASM_NUMBER),
 															  MCPD.PUID.as(GERMPLASM_PUID),
+															  CousinMcpdColumns.conservation().as(CONSERVATION),
 															  ENTITYTYPES.ID.as(ENTITY_TYPE_ID),
 															  ENTITYTYPES.NAME.as(ENTITY_TYPE_NAME),
 															  GERMINATEBASE.ENTITYPARENT_ID.as(ENTITY_PARENT_ID),
@@ -225,6 +230,7 @@ public class GermplasmBaseResource extends ExportResource
 															  GERMINATEBASE.GENERAL_IDENTIFIER.as(GERMPLASM_GID),
 															  GERMINATEBASE.NUMBER.as(GERMPLASM_NUMBER),
 															  MCPD.PUID.as(GERMPLASM_PUID),
+															  CousinMcpdColumns.conservation().as(CONSERVATION),
 															  ENTITYTYPES.ID.as(ENTITY_TYPE_ID),
 															  ENTITYTYPES.NAME.as(ENTITY_TYPE_NAME),
 															  GERMINATEBASE.ENTITYPARENT_ID.as(ENTITY_PARENT_ID),

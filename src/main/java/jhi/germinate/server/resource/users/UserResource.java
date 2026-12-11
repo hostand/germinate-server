@@ -21,6 +21,7 @@ public class UserResource extends ContextResource
 	public List<ViewUserDetailsType> getUser()
 		throws SQLException
 	{
-		return GatekeeperClient.getUsers();
+		// COUSIN: without the accounts that are not people (CousinSystemAccounts)
+		return jhi.germinate.server.util.CousinSystemAccounts.withoutSystemAccounts(GatekeeperClient.getUsers());
 	}
 }

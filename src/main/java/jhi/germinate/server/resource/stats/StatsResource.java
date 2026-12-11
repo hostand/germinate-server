@@ -10,7 +10,7 @@ import jhi.germinate.resource.*;
 import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableDatasets;
 import jhi.germinate.server.resource.ResourceUtils;
-import jhi.germinate.server.util.Secured;
+import jhi.germinate.server.util.*;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.*;
@@ -116,7 +116,9 @@ public class StatsResource
 															.where(DSL.notExists(DSL.selectOne().from(DATASETFILERESOURCES)
 																					.where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID)))
 																	  .orExists(DSL.selectOne().from(DATASETFILERESOURCES)
-																				   .where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID).and(DATASETFILERESOURCES.DATASET_ID.in(datasetIds)))));
+																				   .where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID).and(DATASETFILERESOURCES.DATASET_ID.in(datasetIds))))
+																	  // COUSIN: and its state (public, private, hidden) lets the user see it
+																	  .and(CousinFileresources.visible(FILERESOURCES.ID, userDetails)));
 
 			DSLContext context = Database.getContext(conn);
 			OverviewStats stats = context.select(

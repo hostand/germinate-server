@@ -67,7 +67,9 @@ public class FileResourceStreamerResource extends ContextResource
 		{
 			// Check whether there isn't a dataset linked to this resource OR whether the user has access to that dataset
 			Condition cond = DSL.notExists(DSL.selectOne().from(DATASETFILERESOURCES).where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID)))
-								.or(DSL.exists(DSL.selectOne().from(DATASETFILERESOURCES).where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID).and(DATASETFILERESOURCES.DATASET_ID.in(datasetIds)))));
+								.or(DSL.exists(DSL.selectOne().from(DATASETFILERESOURCES).where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(FILERESOURCES.ID).and(DATASETFILERESOURCES.DATASET_ID.in(datasetIds)))))
+								// COUSIN: and its state (public, private, hidden) lets the user see it
+								.and(CousinFileresources.visible(FILERESOURCES.ID, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal()));
 			DSLContext context = Database.getContext(conn);
 			FileresourcesRecord record = context.selectFrom(FILERESOURCES)
 												.where(FILERESOURCES.ID.eq(fileResourceId).and(cond))

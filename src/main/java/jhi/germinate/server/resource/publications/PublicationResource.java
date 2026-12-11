@@ -161,6 +161,9 @@ public class PublicationResource extends ContextResource
 		}
 		catch (IllegalArgumentException e)
 		{
+			// COUSIN: an unknown reference type is a bad request (it used to delete nothing and answer false)
+			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
+			return false;
 		}
 
 		return delete(publicationId, type, referenceId);
@@ -184,8 +187,8 @@ public class PublicationResource extends ContextResource
 									.and(PUBLICATIONDATA.REFERENCE_TYPE.eq(referenceType))
 									.and(PUBLICATIONDATA.FOREIGN_ID.isNotDistinctFrom(referenceId)).execute() > 0;
 
-			// Delete all no longer referenced publications
-			context.deleteFrom(PUBLICATIONS).whereNotExists(DSL.selectOne().from(PUBLICATIONDATA).where(PUBLICATIONDATA.PUBLICATION_ID.eq(PUBLICATIONS.ID))).execute();
+			// COUSIN: the publication itself stays, even without any link left: it is deleted on its own (DELETE
+			// publication/{id}, PublicationSpecificResource), not by removing its links one by one
 
 			return result;
 		}

@@ -21,7 +21,7 @@ import jhi.germinate.server.Database;
 import jhi.germinate.server.database.codegen.tables.pojos.*;
 import jhi.germinate.server.database.codegen.tables.records.*;
 import jhi.germinate.server.util.StringUtils;
-import org.jooq.DSLContext;
+import org.jooq.*;
 import org.jooq.impl.DSL;
 
 import java.sql.Connection;
@@ -47,6 +47,11 @@ import static jhi.germinate.server.database.codegen.tables.Taxonomies.*;
  */
 public class PDCITask implements Runnable
 {
+	// COUSIN: the updates sent to the database at once
+	private static final int BATCH = 1000;
+	// COUSIN: the column is a FLOAT (8.3 comes back as 8.3000001907); the values are steps of 0.01 at least
+	private static final double PRECISION = 1e-4;
+
 	private Map<Integer, Taxonomies> taxonomies;
 	private Map<Integer, Locations>  locations;
 
@@ -57,7 +62,8 @@ public class PDCITask implements Runnable
 		{
 			DSLContext context = Database.getContext(conn);
 			long start = System.currentTimeMillis();
-			final List<Integer> hasLink;
+			// COUSIN: sets (a lookup per accession, not a scan of a list)
+			final Set<Integer> hasLink;
 
 			// First, check if there's a generic link for all accessions
 			boolean hasGenericLink = context.selectCount()
@@ -69,26 +75,26 @@ public class PDCITask implements Runnable
 			// If there isn't then check individuals
 			if (!hasGenericLink)
 			{
-				hasLink = context.selectDistinct(GERMINATEBASE.ID)
+				hasLink = new HashSet<>(context.selectDistinct(GERMINATEBASE.ID)
 								 .from(GERMINATEBASE)
 								 .leftJoin(LINKS).on(LINKS.FOREIGN_ID.eq(GERMINATEBASE.ID))
 								 .leftJoin(LINKTYPES).on(LINKTYPES.ID.eq(LINKS.LINKTYPE_ID))
 								 .where(LINKTYPES.TARGET_TABLE.eq("germinatebase"))
-								 .fetchInto(Integer.class);
+								 .fetchInto(Integer.class));
 			}
 			else
 			{
-				hasLink = new ArrayList<>();
+				hasLink = new HashSet<>();
 			}
 
-			List<Integer> hasPedigree = context.selectDistinct(DSL.field("id"))
+			Set<Integer> hasPedigree = new HashSet<>(context.selectDistinct(DSL.field("id"))
 											   .from(DSL.selectDistinct(PEDIGREEDEFINITIONS.GERMINATEBASE_ID.as("id")).from(PEDIGREEDEFINITIONS)
 														.unionAll(DSL.selectDistinct(PEDIGREES.GERMINATEBASE_ID.as("id")).from(PEDIGREES)))
-											   .fetchInto(Integer.class);
-			List<Integer> hasStorage = context.selectDistinct(MCPD.GERMINATEBASE_ID)
+											   .fetchInto(Integer.class));
+			Set<Integer> hasStorage = new HashSet<>(context.selectDistinct(MCPD.GERMINATEBASE_ID)
 											  .from(MCPD)
 											  .where(MCPD.STORAGE.isNotNull())
-											  .fetchInto(Integer.class);
+											  .fetchInto(Integer.class));
 
 			Map<Integer, McpdRecord> mcpds = context.selectFrom(MCPD)
 												   .fetchMap(MCPD.GERMINATEBASE_ID);
@@ -105,6 +111,10 @@ public class PDCITask implements Runnable
 			List<Germinatebase> accessions = context.selectFrom(GERMINATEBASE)
 					.where(GERMINATEBASE.ENTITYTYPE_ID.eq(1)) // Just the accessions
 					.fetchInto(Germinatebase.class);
+
+			// COUSIN: only the values that changed are written, in batches
+			List<Query> updates = new ArrayList<>();
+			int changed = 0;
 
 			for (Germinatebase g : accessions) {
 				boolean gLink = false;
@@ -123,7 +133,10 @@ public class PDCITask implements Runnable
 					gStorage = true;
 				}
 
+				// COUSIN: a germplasm without MCPD counted as one with an empty MCPD (it stopped the whole calculation)
 				McpdRecord mcpd = mcpds.get(g.getId());
+				if (mcpd == null)
+					mcpd = new McpdRecord();
 
 				double value = calculateGenericPart(g, mcpd, gLink, gStorage);
 
@@ -149,8 +162,21 @@ public class PDCITask implements Runnable
 				// Divide by 100 to get a value between 0 and 10.
 				value /= 100d;
 
-				context.update(GERMINATEBASE).set(GERMINATEBASE.PDCI, value).where(GERMINATEBASE.ID.eq(g.getId())).execute();
+				if (g.getPdci() == null || Math.abs(g.getPdci() - value) > PRECISION)
+				{
+					updates.add(context.update(GERMINATEBASE).set(GERMINATEBASE.PDCI, value).where(GERMINATEBASE.ID.eq(g.getId())));
+					changed++;
+					if (updates.size() >= BATCH)
+					{
+						context.batch(updates).execute();
+						updates.clear();
+					}
+				}
 			}
+			if (!updates.isEmpty())
+				context.batch(updates).execute();
+
+			Logger.getLogger("").log(Level.INFO, "PDCI calculation: " + changed + " of " + accessions.size() + " accessions changed");
 
 			Logger.getLogger("").log(Level.INFO, "PDCI calculation complete in " + (System.currentTimeMillis() - start) + "ms");
 		}

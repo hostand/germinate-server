@@ -43,10 +43,14 @@ public class GermplasmLocationResource extends ContextResource
 			if (newLocation.getId() != null)
 			{
 				// It exists
-				return context.update(GERMINATEBASE)
-							  .set(GERMINATEBASE.LOCATION_ID, newLocation.getId())
-							  .where(GERMINATEBASE.ID.eq(germplasmId))
-							  .execute() > 0;
+				boolean changed = context.update(GERMINATEBASE)
+										 .set(GERMINATEBASE.LOCATION_ID, newLocation.getId())
+										 .where(GERMINATEBASE.ID.eq(germplasmId))
+										 .execute() > 0;
+				// COUSIN: when it was edited
+				if (changed)
+					CousinLastUpdate.touch(context, germplasmId);
+				return changed;
 			}
 			else
 			{
@@ -62,10 +66,14 @@ public class GermplasmLocationResource extends ContextResource
 					LocationsRecord l = context.newRecord(LOCATIONS, newLocation);
 					l.store();
 
-					return context.update(GERMINATEBASE)
-								  .set(GERMINATEBASE.LOCATION_ID, l.getId())
-								  .where(GERMINATEBASE.ID.eq(germplasmId))
-								  .execute() > 0;
+					boolean changed = context.update(GERMINATEBASE)
+											 .set(GERMINATEBASE.LOCATION_ID, l.getId())
+											 .where(GERMINATEBASE.ID.eq(germplasmId))
+											 .execute() > 0;
+					// COUSIN: when it was edited
+					if (changed)
+						CousinLastUpdate.touch(context, germplasmId);
+					return changed;
 				}
 				catch (Exception e)
 				{

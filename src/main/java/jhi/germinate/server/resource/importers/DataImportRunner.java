@@ -146,6 +146,10 @@ public class DataImportRunner
 				dbJob.setUserId(userDetails.getId());
 			dbJob.store();
 			CousinImportPermissions.storeUserGroups(context, dbJob.getId(), userGroupIds);
+			// COUSIN: an import by an administrator (e.g. groups: an administrator adds members to any group): marked in
+			// the folder of the job, read by the importer (another process, without the user type)
+			if (userDetails.isAtLeast(UserType.ADMIN))
+				new File(templateFile.getParentFile(), CousinGroupImporter.ADMIN_MARKER).createNewFile();
 
 			String[] importerArgs = getImporterClassArgs(dataType, extension);
 			List<String> args = getArgs(importerArgs, dbJob.getId());
@@ -195,12 +199,14 @@ public class DataImportRunner
 			case pedigree:
 				return PedigreeImporterCommand.CMD_ARGS;
 			case groups:
-				return GroupImporterCommand.CMD_ARGS;
+				// COUSIN: the template of COUSIN (GROUPS, MEMBERS) and that of Germinate
+				return CousinGroupImporterCommand.CMD_ARGS;
 			case climate:
 				// COUSIN: the climate import with the constraints of the climates
 				return CousinClimateImporterCommand.CMD_ARGS;
 			case images:
-				return ImageImporterCommand.CMD_ARGS;
+				// COUSIN: images of germplasm, traits, climates and groups
+				return CousinImageImporterCommand.CMD_ARGS;
 			case shapefile:
 				return ShapefileImporterCommand.CMD_ARGS;
 			case geotiff:

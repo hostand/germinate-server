@@ -23,7 +23,7 @@ import jhi.germinate.server.Database;
 import jhi.germinate.server.database.codegen.enums.DataImportJobsStatus;
 import jhi.germinate.server.database.codegen.routines.DatasetMeta;
 import jhi.germinate.server.database.pojo.ImportResult;
-import jhi.germinate.server.util.ApplicationListener;
+import jhi.germinate.server.util.*;
 import jhi.germinate.server.util.importer.CousinImportPermissions;
 import org.jooq.DSLContext;
 
@@ -48,6 +48,14 @@ public class DatasetImportJobCheckerTask implements Runnable
 				   .forEach(j -> {
 					   try
 					   {
+						   // COUSIN: the imports from Genesys run in this server (CousinGenesysImport), not by the scheduler:
+						   // only one left waiting or running by an earlier run of the server is failed
+						   if (CousinGenesysImport.isJob(j.getJobId()))
+						   {
+							   CousinGenesysImport.failOrphan(j);
+							   return;
+						   }
+
 						   boolean finished = ApplicationListener.SCHEDULER.isJobFinished(j.getJobId());
 
 						   if (finished && j.getStatus() == DataImportJobsStatus.running)
@@ -88,7 +96,17 @@ public class DatasetImportJobCheckerTask implements Runnable
 						   // COUSIN: an import done (not the check of its file): its user and its groups get the permission on its
 						   // datasets when they are not public
 						   if (Boolean.TRUE.equals(j.getImported()))
+						   {
 							   CousinImportPermissions.grant(context, j.getId(), j.getUserId(), j.getDatasetstateId());
+							   // COUSIN: the backups of the import (its data resources) take the state of their datasets
+							   CousinFileresources.syncWithDatasets(context);
+							   // COUSIN: the institutions of the import completed from FAO WIEWS by their code
+							   CousinWiewsInstitutions.fillAfterImport(j.getId());
+							   // COUSIN: germplasm without PUID get INSTCODE:GENUS:ACCENUMB
+							   CousinPuid.fillAll();
+							   // COUSIN: the PDCI calculated again once no import is busy
+							   CousinPdci.request();
+						   }
 						   }
 					   }
 					   catch (Exception e)

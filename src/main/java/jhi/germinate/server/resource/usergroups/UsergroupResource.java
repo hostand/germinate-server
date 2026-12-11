@@ -27,6 +27,15 @@ import static jhi.germinate.server.database.codegen.tables.Usergroups.*;
 @Secured({UserType.ADMIN})
 public class UsergroupResource extends ContextResource
 {
+	/** COUSIN: whether another group (not the one with this id, if any) has this name: case and surrounding spaces ignored */
+	private static boolean nameTaken(DSLContext context, String name, Integer exceptId)
+	{
+		Condition condition = DSL.lower(DSL.trim(USERGROUPS.NAME)).eq(name.trim().toLowerCase());
+		if (exceptId != null)
+			condition = condition.and(USERGROUPS.ID.ne(exceptId));
+		return context.fetchExists(USERGROUPS, condition);
+	}
+
 	@PUT
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
@@ -42,6 +51,15 @@ public class UsergroupResource extends ContextResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+
+			// COUSIN: no two groups with the same name (case and surrounding spaces ignored), Registered Users included
+			group.setName(group.getName().trim());
+			if (CousinRegisteredUsers.isPresetName(group.getName()) || nameTaken(context, group.getName(), null))
+			{
+				resp.sendError(Response.Status.CONFLICT.getStatusCode());
+				return null;
+			}
+
 			group.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 			group.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
 
@@ -82,6 +100,25 @@ public class UsergroupResource extends ContextResource
 				return false;
 			}
 
+			// COUSIN: the preset group Registered Users keeps its name, no other group takes it
+			boolean preset = (dbGroup.getId() == CousinRegisteredUsers.ID);
+			if (!StringUtils.isEmpty(group.getName()) && !Objects.equals(group.getName(), dbGroup.getName()) && (preset || CousinRegisteredUsers.isPresetName(group.getName())))
+			{
+				resp.sendError(preset ? Response.Status.FORBIDDEN.getStatusCode() : Response.Status.CONFLICT.getStatusCode());
+				return false;
+			}
+
+			// COUSIN: no two groups with the same name
+			if (!StringUtils.isEmpty(group.getName()))
+			{
+				group.setName(group.getName().trim());
+				if (nameTaken(context, group.getName(), usergroupId))
+				{
+					resp.sendError(Response.Status.CONFLICT.getStatusCode());
+					return false;
+				}
+			}
+
 			// Only update the name if it's not empty
 			if (!StringUtils.isEmpty(group.getName()))
 				dbGroup.setName(group.getName());
@@ -104,8 +141,11 @@ public class UsergroupResource extends ContextResource
 		{
 			DSLContext context = Database.getContext(conn);
 			Map<String, Integer> result = new HashMap<>();
-			result.put("users", context.fetchCount(USERGROUPMEMBERS, USERGROUPMEMBERS.USERGROUP_ID.eq(usergroupId)));
+			// COUSIN: the members of the preset group Registered Users are not stored: every user account
+			result.put("users", CousinRegisteredUsers.isPreset(context, usergroupId) ? CousinRegisteredUsers.getMembers().size() : context.fetchCount(USERGROUPMEMBERS, USERGROUPMEMBERS.USERGROUP_ID.eq(usergroupId)));
 			result.put("datasets", context.fetchCount(DATASETPERMISSIONS, DATASETPERMISSIONS.GROUP_ID.eq(usergroupId)));
+			// COUSIN: and of data resource permissions
+			result.put("fileresources", context.fetchCount(jhi.germinate.server.util.CousinFileresources.PERMISSIONS, jhi.germinate.server.util.CousinFileresources.PERMISSIONS_GROUP_ID.eq(usergroupId)));
 			return result;
 		}
 	}
@@ -136,6 +176,12 @@ public class UsergroupResource extends ContextResource
 				resp.sendError(Response.Status.NOT_FOUND.getStatusCode());
 				return false;
 			}
+			// COUSIN: the preset group Registered Users is not deleted
+			else if ((dbGroup.getId() == CousinRegisteredUsers.ID))
+			{
+				resp.sendError(Response.Status.FORBIDDEN.getStatusCode());
+				return false;
+			}
 			else
 			{
 				int res = dbGroup.delete();
@@ -163,6 +209,14 @@ public class UsergroupResource extends ContextResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+
+			// COUSIN: the members of the preset group Registered Users are every user account, not given by hand
+			if (CousinRegisteredUsers.isPreset(context, usergroupId))
+			{
+				resp.sendError(Response.Status.FORBIDDEN.getStatusCode());
+				return false;
+			}
+
 			int res;
 			if (request.getAddOperation())
 			{
@@ -201,6 +255,11 @@ public class UsergroupResource extends ContextResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+
+			// COUSIN: the preset group Registered Users: every user with access to this Germinate (Gatekeeper)
+			if (CousinRegisteredUsers.isPreset(context, usergroupId))
+				return new ArrayList<>(CousinRegisteredUsers.getMembers());
+
 			List<ViewUserDetails> result = context.select(
 				USERGROUPMEMBERS.USER_ID.as("id"),
 				DSL.val("", String.class).as("username"),

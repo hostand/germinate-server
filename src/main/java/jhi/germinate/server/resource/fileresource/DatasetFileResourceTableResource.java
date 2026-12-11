@@ -28,10 +28,11 @@ public class DatasetFileResourceTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public PaginatedResult<List<ViewTableFileresources>> postDatasetFileResources(PaginatedDatasetRequest request)
+	public PaginatedResult<List<CousinFileresources.Fileresource>> postDatasetFileResources(PaginatedDatasetRequest request)
 		throws SQLException
 	{
-		final List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), null, request.getDatasetIds(), true);
+		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
+		final List<Integer> requestedIds = AuthorizationFilter.restrictDatasetIds(req, userDetails, null, request.getDatasetIds(), true);
 
 		// None of the requested dataset ids are available to the user, return nothing
 		if (CollectionUtils.isEmpty(requestedIds))
@@ -41,7 +42,8 @@ public class DatasetFileResourceTableResource extends BaseResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectSelectStep<Record> select = context.select();
+			// COUSIN: the columns of the view, with the state and the creator of the resource
+			SelectSelectStep<Record> select = context.select(VIEW_TABLE_FILERESOURCES.fields()).select(CousinFileresources.VIEW_STATE, CousinFileresources.VIEW_CREATED_BY);
 
 			if (previousCount == -1)
 				select.hint("SQL_CALC_FOUND_ROWS");
@@ -51,14 +53,16 @@ public class DatasetFileResourceTableResource extends BaseResource
 													 .where(DSL.exists(DSL.selectOne()
 																		  .from(DATASETFILERESOURCES)
 																		  .where(DATASETFILERESOURCES.FILERESOURCE_ID.eq(VIEW_TABLE_FILERESOURCES.FILERESOURCE_ID)
-																													 .and(DATASETFILERESOURCES.DATASET_ID.in(requestedIds)))));
+																													 .and(DATASETFILERESOURCES.DATASET_ID.in(requestedIds)))))
+													 // COUSIN: and its state (public, private, hidden) lets the user see it
+													 .and(CousinFileresources.visible(VIEW_TABLE_FILERESOURCES.FILERESOURCE_ID, userDetails));
 
 			// Filter here!
 			where(from, filters);
 
-			List<ViewTableFileresources> result = setPaginationAndOrderBy(from)
+			List<CousinFileresources.Fileresource> result = setPaginationAndOrderBy(from)
 				.fetch()
-				.into(ViewTableFileresources.class);
+				.into(CousinFileresources.Fileresource.class);
 
 			result.forEach(r -> {
 				if (!CollectionUtils.isEmpty(r.getDatasetIds()))

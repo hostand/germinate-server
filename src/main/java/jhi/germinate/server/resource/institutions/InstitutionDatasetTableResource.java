@@ -1,5 +1,7 @@
 package jhi.germinate.server.resource.institutions;
 
+import jhi.germinate.resource.ViewTableInstitutionDatasetsWithCoordinates;
+import jhi.germinate.server.util.CousinInstitutionCoordinates;
 import jakarta.annotation.security.PermitAll;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.Path;
@@ -46,9 +48,15 @@ public class InstitutionDatasetTableResource extends BaseResource
 			// Filter here!
 			where(from, filters, true);
 
-			List<ViewTableInstitutionDatasets> result = setPaginationAndOrderBy(from)
+			// COUSIN: with the coordinates of the institutions
+			List<ViewTableInstitutionDatasetsWithCoordinates> result = setPaginationAndOrderBy(from)
 					.fetch()
-					.into(ViewTableInstitutionDatasets.class);
+					.into(ViewTableInstitutionDatasetsWithCoordinates.class);
+
+			// Read right after the paged query: FOUND_ROWS() belongs to the last query of the connection
+			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
+
+			CousinInstitutionCoordinates.fill(context, result);
 
 			result.forEach(d -> {
 				d.setAllDatasetIds(restrictIds(d.getAllDatasetIds(), availableDatasets));
@@ -57,8 +65,6 @@ public class InstitutionDatasetTableResource extends BaseResource
 				d.setPedigreeDatasetIds(restrictIds(d.getPedigreeDatasetIds(), availableDatasets));
 				d.setTrialsDatasetIds(restrictIds(d.getTrialsDatasetIds(), availableDatasets));
 			});
-
-			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
 
 			return Response.ok(new PaginatedResult<>(result, count)).build();
 		}

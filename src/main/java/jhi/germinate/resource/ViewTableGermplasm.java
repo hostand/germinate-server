@@ -22,6 +22,8 @@ public class ViewTableGermplasm
 	private String                 germplasmGid;
 	private String                 germplasmNumber;
 	private String                 germplasmPuid;
+	// COUSIN: E ex-situ, I in-situ
+	private String                 conservation;
 	private Integer                entityTypeId;
 	private String                 entityTypeName;
 	private Integer                entityParentId;

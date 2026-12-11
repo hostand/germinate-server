@@ -24,4 +24,7 @@ public class ClientAdminConfiguration extends ClientConfiguration
 	private Boolean hiddenPagesAutodiscover;
 	private Integer databaseBackupEveryDays;
 	private Double databaseBackupMaxSizeGB;
+	// COUSIN: the Genesys integration; the token only in the settings of the administrators (never sent to the client otherwise)
+	private Boolean genesysEnabled;
+	private String  genesysApiToken;
 }

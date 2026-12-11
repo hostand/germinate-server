@@ -150,7 +150,10 @@ public class PropertyWatcher
 				lastDatabaseKey = databaseKey;
 			}
 			GatekeeperClient.init(get(ServerProperty.GATEKEEPER_URL), get(ServerProperty.GATEKEEPER_USERNAME), get(ServerProperty.GATEKEEPER_PASSWORD));
-			GenesysClient.init(get(ServerProperty.GENESYS_URL), get(ServerProperty.GENESYS_CLIENT_ID), get(ServerProperty.GENESYS_CLIENT_SECRET));
+			// COUSIN: genesys.url is also the address of the Genesys integration (API token): the ordering of material only
+			// with its own OAuth client (id and secret), otherwise a filled address would turn it on without it
+			boolean genesysOrdering = !StringUtils.isEmpty(get(ServerProperty.GENESYS_CLIENT_ID)) && !StringUtils.isEmpty(get(ServerProperty.GENESYS_CLIENT_SECRET));
+			GenesysClient.init(genesysOrdering ? get(ServerProperty.GENESYS_URL) : null, get(ServerProperty.GENESYS_CLIENT_ID), get(ServerProperty.GENESYS_CLIENT_SECRET));
 			TokenResource.SALT = getInteger(ServerProperty.BCRYPT_SALT);
 			AuthorizationFilter.refreshUserDatasetInfo(false);
 		}

@@ -307,6 +307,31 @@ public class Database
 			{
 				e.printStackTrace();
 			}
+
+			// COUSIN: the files of the preset images (flagship crop group icons)
+			try
+			{
+				DatabaseUpdateFixer.installPresetImages();
+			}
+			catch (IOException e)
+			{
+				e.printStackTrace();
+			}
+
+			// COUSIN: the data resources linked to datasets take their state (see CousinFileresources); the preset user group
+			// Registered Users (see CousinRegisteredUsers) created when missing
+			try (Connection syncConn = Database.getConnection())
+			{
+				jhi.germinate.server.util.CousinRegisteredUsers.ensure(Database.getContext(syncConn));
+				jhi.germinate.server.util.CousinFileresources.syncWithDatasets(Database.getContext(syncConn));
+			}
+			catch (SQLException e)
+			{
+				e.printStackTrace();
+			}
+
+			// COUSIN: the institutions without coordinates or name completed from FAO WIEWS (background)
+			jhi.germinate.server.util.CousinWiewsInstitutions.fillMissingInBackground();
 		}
 	}
 

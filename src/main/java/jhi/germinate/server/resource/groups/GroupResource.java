@@ -151,7 +151,7 @@ public class GroupResource extends BaseResource
 			DSLContext context = Database.getContext(conn);
 			GroupsRecord dbGroup = context.selectFrom(GROUPS)
 										  .where(GROUPS.ID.eq(groupId))
-										  .and(GROUPS.CREATED_BY.eq(userDetails.getId()))
+										  .and(editableBy(userDetails))
 										  .fetchAnyInto(GroupsRecord.class);
 
 			if (dbGroup == null)
@@ -232,7 +232,7 @@ public class GroupResource extends BaseResource
 			DSLContext context = Database.getContext(conn);
 			GroupsRecord dbGroup = context.selectFrom(GROUPS)
 										  .where(GROUPS.ID.eq(groupId))
-										  .and(GROUPS.CREATED_BY.eq(userDetails.getId()))
+										  .and(editableBy(userDetails))
 										  .fetchAnyInto(GroupsRecord.class);
 
 			// If it's null, then the id doesn't exist or the user doesn't have access
@@ -252,6 +252,19 @@ public class GroupResource extends BaseResource
 				return dbGroup.delete() == 1;
 			}
 		}
+	}
+
+	/** COUSIN: the groups a user can change (name, visibility, members, delete): their own; administrators: all, those without owner too */
+	public static Condition editableBy(AuthenticationFilter.UserDetails userDetails)
+	{
+		return userDetails != null && userDetails.isAtLeast(UserType.ADMIN) ? DSL.trueCondition() : GROUPS.CREATED_BY.eq(userDetails == null ? null : userDetails.getId());
+	}
+
+	/** COUSIN: the groups a user can add members to: those they can change; data curators: also every public group */
+	public static Condition membersAddableBy(AuthenticationFilter.UserDetails userDetails)
+	{
+		Condition editable = editableBy(userDetails);
+		return userDetails != null && userDetails.isAtLeast(UserType.DATA_CURATOR) ? editable.or(GROUPS.VISIBILITY.eq(true)) : editable;
 	}
 
 	public static void checkGroupVisibility(DSLContext context, AuthenticationFilter.UserDetails userDetails, Integer groupId)
@@ -279,15 +292,18 @@ public class GroupResource extends BaseResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
+			if (modification == null || modification.getIds() == null || modification.getAddition() == null)
+				throw new GerminateException(Response.Status.BAD_REQUEST);
+
+			// COUSIN: adding members: also any data curator to a public group; removing them: its creator or an administrator
+			Condition allowed = modification.getAddition() ? membersAddableBy(userDetails) : editableBy(userDetails);
 			Groups group = context.selectFrom(GROUPS)
 								  .where(GROUPS.ID.eq(groupId))
-								  .and(GROUPS.CREATED_BY.eq(userDetails.getId()))
+								  .and(allowed)
 								  .fetchAnyInto(Groups.class);
 
 			if (group == null)
 				throw new GerminateException(Response.Status.FORBIDDEN);
-			if (modification == null || modification.getIds() == null)
-				throw new GerminateException(Response.Status.BAD_REQUEST);
 
 			if (modification.getAddition())
 			{
@@ -300,6 +316,8 @@ public class GroupResource extends BaseResource
 
 				// Remove all existing ids
 				newIds.removeAll(existingIds);
+				if (newIds.isEmpty())
+					return 0;
 
 				// Then insert the remaining ones
 				InsertValuesStep2<GroupmembersRecord, Integer, Integer> step = context.insertInto(GROUPMEMBERS, GROUPMEMBERS.FOREIGN_ID, GROUPMEMBERS.GROUP_ID);

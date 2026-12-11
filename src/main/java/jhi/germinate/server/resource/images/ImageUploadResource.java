@@ -156,7 +156,7 @@ public class ImageUploadResource
 			{
 				// Not an SVG, or an SVG that runs code (scripts, event handlers, embedded HTML); a JPEG or PNG the server cannot
 				// read: refused, its file removed
-				if (isSvg ? !isSafeSvg(targetFile) : !isReadableImage(targetFile))
+				if (isSvg ? !CousinImageFiles.isSafeSvg(targetFile) : !CousinImageFiles.isReadableImage(targetFile))
 				{
 					Files.deleteIfExists(targetFile.toPath());
 					resp.sendError(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode());
@@ -191,7 +191,7 @@ public class ImageUploadResource
 
 			// COUSIN: only images the server can read (its thumbnails, its EXIF data): e.g. a WebP image named .png is
 			// refused (Unsupported Media Type), its file removed
-			if (!isReadableImage(targetFile))
+			if (!CousinImageFiles.isReadableImage(targetFile))
 			{
 				Files.deleteIfExists(targetFile.toPath());
 				resp.sendError(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode());
@@ -210,45 +210,6 @@ public class ImageUploadResource
 			image.store();
 
 			return true;
-		}
-	}
-
-	/**
-	 * COUSIN: whether the file is an SVG without code: no script, event handler (on...=), javascript: link or embedded
-	 * HTML (foreignObject)
-	 */
-	private static boolean isSafeSvg(File file)
-	{
-		try
-		{
-			if (file.length() > 1024 * 1024)
-				return false;
-			String content = new String(Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
-			if (!content.contains("<svg"))
-				return false;
-			return !content.contains("<script")
-				&& !content.contains("<foreignobject")
-				&& !content.contains("javascript:")
-				&& !java.util.regex.Pattern.compile("\\son[a-z]+\\s*=").matcher(content).find();
-		}
-		catch (IOException e)
-		{
-			return false;
-		}
-	}
-
-	/**
-	 * COUSIN: whether the image reader of the server can read the file (JPEG, PNG, GIF, BMP; not WebP)
-	 */
-	private static boolean isReadableImage(File file)
-	{
-		try (javax.imageio.stream.ImageInputStream stream = javax.imageio.ImageIO.createImageInputStream(file))
-		{
-			return stream != null && javax.imageio.ImageIO.getImageReaders(stream).hasNext();
-		}
-		catch (IOException e)
-		{
-			return false;
 		}
 	}
 }

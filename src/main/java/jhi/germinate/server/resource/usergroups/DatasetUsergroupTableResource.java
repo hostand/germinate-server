@@ -48,8 +48,10 @@ public class DatasetUsergroupTableResource extends BaseResource
 			int res;
 			if (request.getAddOperation())
 			{
-				List<Integer> existingIds = context.selectDistinct(DATASETPERMISSIONS.USER_ID).from(DATASETPERMISSIONS).where(DATASETPERMISSIONS.DATASET_ID.eq(request.getDatasetId())).fetchInto(Integer.class);
-				List<Integer> toAdd = new ArrayList<>(Arrays.asList(request.getGroupIds()));
+				// COUSIN: the groups already given access (was the users: a group with the id of a user with access was not
+				// added, and a group already there was added again)
+				List<Integer> existingIds = context.selectDistinct(DATASETPERMISSIONS.GROUP_ID).from(DATASETPERMISSIONS).where(DATASETPERMISSIONS.DATASET_ID.eq(request.getDatasetId())).and(DATASETPERMISSIONS.GROUP_ID.isNotNull()).fetchInto(Integer.class);
+				List<Integer> toAdd = new ArrayList<>(new LinkedHashSet<>(Arrays.asList(request.getGroupIds())));
 
 				toAdd.removeAll(existingIds);
 
@@ -57,7 +59,7 @@ public class DatasetUsergroupTableResource extends BaseResource
 
 				toAdd.forEach(id -> step.values(id, request.getDatasetId()));
 
-				res = step.execute();
+				res = toAdd.isEmpty() ? 0 : step.execute();
 			}
 			else
 			{
