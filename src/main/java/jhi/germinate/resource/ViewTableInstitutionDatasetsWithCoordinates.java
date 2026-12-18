@@ -9,6 +9,19 @@ import jhi.germinate.server.util.CousinInstitutionCoordinates;
  */
 public class ViewTableInstitutionDatasetsWithCoordinates extends ViewTableInstitutionDatasets implements CousinInstitutionCoordinates.Located
 {
+	// COUSIN: the datasets of the institution by dataset type (its description: genotype, allelefreq, unknown...), every type
+	private java.util.Map<String, java.util.List<Integer>> datasetIdsByType;
+
+	public java.util.Map<String, java.util.List<Integer>> getDatasetIdsByType()
+	{
+		return datasetIdsByType;
+	}
+
+	public void setDatasetIdsByType(java.util.Map<String, java.util.List<Integer>> datasetIdsByType)
+	{
+		this.datasetIdsByType = datasetIdsByType;
+	}
+
 	private Double institutionLatitude;
 	private Double institutionLongitude;
 

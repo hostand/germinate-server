@@ -13,7 +13,9 @@ import java.util.concurrent.Callable;
 		subcommands = {
 				CousinClimateImporterCommand.class,
 				CousinImageImporterCommand.class,
-				CousinGroupImporterCommand.class
+				CousinGroupImporterCommand.class,
+				CousinPedigreeImporterCommand.class,
+				CousinTrialImporterCommand.class
 		},
 		mixinStandardHelpOptions = true
 )

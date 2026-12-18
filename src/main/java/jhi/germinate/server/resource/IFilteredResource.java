@@ -167,13 +167,17 @@ public interface IFilteredResource
 		switch (filter.getComparator())
 		{
 			case "isNull":
-				return field.isNull();
+				// COUSIN: an empty text is no value either (e.g. the species of a taxonomy without one). As text: a 0 is a value
+				return field.isNull().or(DSL.condition("CAST({0} AS CHAR) = ''", field));
 			case "isNotNull":
-				return field.isNotNull();
+				return field.isNotNull().and(DSL.condition("CAST({0} AS CHAR) <> ''", field));
 			case "equals":
 				return field.eq(first);
 			case "contains":
-				return DSL.lower(field).like("%" + (first == null ? "" : first.toLowerCase()) + "%");
+				Condition contains = DSL.lower(field).like("%" + (first == null ? "" : first.toLowerCase()) + "%");
+				// COUSIN: an accession number also written otherwise ("CGN10193" finds "CGN 10193")
+				Condition written = CousinAccessionNumber.contains(filter.getSafeColumn(), field, first);
+				return written == null ? contains : contains.or(written);
 			case "between":
 				return field.between(first, second);
 			case "greaterThan":

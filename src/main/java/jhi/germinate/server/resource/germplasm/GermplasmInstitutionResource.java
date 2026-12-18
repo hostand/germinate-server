@@ -11,10 +11,10 @@ import jhi.germinate.server.util.*;
 import lombok.*;
 import lombok.experimental.Accessors;
 import org.jooq.DSLContext;
-import org.jooq.impl.DSL;
 
 import java.io.IOException;
 import java.sql.*;
+import java.util.List;
 
 import static jhi.germinate.server.database.codegen.tables.Germinatebase.*;
 import static jhi.germinate.server.database.codegen.tables.Germplasminstitutions.*;
@@ -28,7 +28,8 @@ import static jhi.germinate.server.database.codegen.tables.Mcpd.*;
  * With previousInstitutionId the link to that institution (of the same type) is replaced, otherwise the link is added.
  * DELETE removes the link of one type. The institution itself is never deleted (other germplasm may use it).
  * The maintenance institution (INSTCODE) identifies the germplasm with GENUS and ACCENUMB: it can be added to a germplasm
- * without one (its MCPD INSTCODE then set too, and a missing PUID made of the three), never changed or removed (409).
+ * without one or replaced by another one, never removed (409). Its code is also the MCPD INSTCODE, and the default PUID
+ * (made of the three, see CousinPuid) follows it.
  */
 @Path("germplasm/{germplasmId}/institution")
 @Secured(UserType.DATA_CURATOR)
@@ -62,10 +63,10 @@ public class GermplasmInstitutionResource extends ContextResource
 				return null;
 			}
 
-			// The maintenance institution can't be changed once there is one
-			if (type == GermplasminstitutionsType.maintenance && hasMaintenance(context))
+			// A germplasm with a maintenance institution: only replaced, no second one added
+			if (type == GermplasminstitutionsType.maintenance && !canSetMaintenance(context, request.getPreviousInstitutionId()))
 			{
-				resp.sendError(Response.Status.CONFLICT.getStatusCode(), "The maintenance institution (INSTCODE) of a germplasm can't be changed.");
+				resp.sendError(Response.Status.CONFLICT.getStatusCode(), "The germplasm already has a maintenance institution (INSTCODE).");
 				return null;
 			}
 
@@ -106,13 +107,16 @@ public class GermplasmInstitutionResource extends ContextResource
 				  .onDuplicateKeyIgnore()
 				  .execute();
 
-				// The new maintenance institution is the INSTCODE of the germplasm
+				// The new maintenance institution is the INSTCODE of the germplasm; the default PUID is made again with it
 				if (type == GermplasminstitutionsType.maintenance)
-					tx.update(MCPD).set(MCPD.INSTCODE, code).where(MCPD.GERMINATEBASE_ID.eq(germplasmId)).and(DSL.nullif(DSL.trim(MCPD.INSTCODE), "").isNull()).execute();
+				{
+					CousinPuid.clearDefault(tx, germplasmId);
+					tx.update(MCPD).set(MCPD.INSTCODE, code).where(MCPD.GERMINATEBASE_ID.eq(germplasmId)).execute();
+				}
+				// A germplasm without PUID: INSTCODE:GENUS:ACCENUMB
+				CousinPuid.fill(tx, germplasmId);
 			});
 
-			// A germplasm without PUID: INSTCODE:GENUS:ACCENUMB
-			CousinPuid.fill(context, germplasmId);
 			// When it was edited
 			CousinLastUpdate.touch(context, germplasmId);
 
@@ -157,10 +161,15 @@ public class GermplasmInstitutionResource extends ContextResource
 		}
 	}
 
-	private boolean hasMaintenance(DSLContext context)
+	/** Whether the germplasm has no maintenance institution yet, or the one to replace is one of them */
+	private boolean canSetMaintenance(DSLContext context, Integer previousInstitutionId)
 	{
-		return context.fetchExists(GERMPLASMINSTITUTIONS, GERMPLASMINSTITUTIONS.GERMINATEBASE_ID.eq(germplasmId).and(GERMPLASMINSTITUTIONS.TYPE.eq(GermplasminstitutionsType.maintenance)))
-			|| context.fetchExists(MCPD, MCPD.GERMINATEBASE_ID.eq(germplasmId).and(DSL.nullif(DSL.trim(MCPD.INSTCODE), "").isNotNull()));
+		List<Integer> current = context.select(GERMPLASMINSTITUTIONS.INSTITUTION_ID)
+									   .from(GERMPLASMINSTITUTIONS)
+									   .where(GERMPLASMINSTITUTIONS.GERMINATEBASE_ID.eq(germplasmId))
+									   .and(GERMPLASMINSTITUTIONS.TYPE.eq(GermplasminstitutionsType.maintenance))
+									   .fetchInto(Integer.class);
+		return current.isEmpty() || (previousInstitutionId != null && current.contains(previousInstitutionId));
 	}
 
 	@Getter

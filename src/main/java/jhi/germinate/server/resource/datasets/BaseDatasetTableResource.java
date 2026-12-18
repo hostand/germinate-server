@@ -28,7 +28,8 @@ public class BaseDatasetTableResource extends ExportResource implements IFiltere
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectSelectStep<Record> select = context.select();
+			// COUSIN: also the columns the generated classes do not know (the creator, the embargo, see CousinDataset)
+			SelectSelectStep<Record> select = context.select(CousinDataset.fields());
 
 			if (previousCount == -1)
 				select.hint("SQL_CALC_FOUND_ROWS");

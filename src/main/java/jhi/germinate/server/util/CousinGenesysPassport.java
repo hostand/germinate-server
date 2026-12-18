@@ -14,6 +14,8 @@ import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static jhi.germinate.server.database.codegen.tables.Attributedata.ATTRIBUTEDATA;
+import static jhi.germinate.server.database.codegen.tables.Attributes.ATTRIBUTES;
 import static jhi.germinate.server.database.codegen.tables.Mcpd.MCPD;
 
 /**
@@ -84,12 +86,14 @@ public class CousinGenesysPassport
 			return result;
 		}
 
-		// The triplet: institute and accession number are exact, the genus compared here (no case)
+		// The triplet, without case. The accession number also in its other ways of being written, as the search does: our
+		// "CGN 10193" is "CGN10193" in Genesys
+		String accenumb = triplet.get("ACCENUMB");
 		JsonObject filter = new JsonObject();
 		filter.add("institute", object("code", array(triplet.get("INSTCODE"))));
 		filter.add("taxonomy", object("genus", array(triplet.get("GENUS"))));
-		filter.add("accessionNumber", object("eq", array(triplet.get("ACCENUMB"))));
-		JsonObject page = post("/api/v2/acn/query?p=0&l=10&select=uuid,instituteCode,accessionNumber,taxonomy.genus,historic", filter, authorization);
+		filter.add("accessionNumber", object("eq", array(CousinGenesysSearch.exactVariants(accenumb).toArray(new String[0]))));
+		JsonObject page = post("/api/v2/acn/query?p=0&l=50&select=uuid,instituteCode,accessionNumber,taxonomy.genus,historic", filter, authorization);
 
 		List<JsonObject> found = new ArrayList<>();
 		if (page.has("content") && page.get("content").isJsonArray())
@@ -98,7 +102,7 @@ public class CousinGenesysPassport
 			{
 				JsonObject item = element.getAsJsonObject();
 				if (triplet.get("INSTCODE").equalsIgnoreCase(text(item, "instituteCode"))
-						&& triplet.get("ACCENUMB").equals(text(item, "accessionNumber"))
+						&& CousinGenesysSearch.comparable(accenumb).equals(CousinGenesysSearch.comparable(text(item, "accessionNumber")))
 						&& triplet.get("GENUS").equalsIgnoreCase(text(item, "taxonomy.genus")))
 					found.add(item);
 			}
@@ -108,8 +112,10 @@ public class CousinGenesysPassport
 		if (found.isEmpty())
 			return result;
 
-		// More than one (an old, historic, record too): the current one first
-		found.sort(Comparator.comparing(item -> Boolean.TRUE.equals(bool(item, "historic"))));
+		// More than one: the number closest to ours first (the same, the same without its spaces, another way of writing it),
+		// then the current one before an old (historic) record
+		found.sort(Comparator.<JsonObject>comparingInt(item -> distance(accenumb, text(item, "accessionNumber")))
+							 .thenComparing(item -> Boolean.TRUE.equals(bool(item, "historic"))));
 		JsonObject accession = get("/api/v2/acn/" + text(found.get(0), "uuid"), authorization);
 
 		Map<String, Object> genesys = new LinkedHashMap<>();
@@ -122,6 +128,64 @@ public class CousinGenesysPassport
 
 		result.putAll(build(context, germplasmId, accession, null));
 		return result;
+	}
+
+	/** How far the number of Genesys is from ours (no case): 0 the same, 1 the same without spaces, 2 written otherwise */
+	private static int distance(String ours, String genesys)
+	{
+		if (ours.equalsIgnoreCase(genesys))
+			return 0;
+		return ours.replaceAll("\\s+", "").equalsIgnoreCase(genesys.replaceAll("\\s+", "")) ? 1 : 2;
+	}
+
+	/**
+	 * Whether the germplasm was imported from Genesys: it has the GENESYS_UUID attribute and not from an edit with the data
+	 * of Genesys (cousin_genesys_updates, see saveAttributes). Those aren't improved from Genesys.
+	 */
+	public static boolean isImported(DSLContext context, Integer germplasmId)
+	{
+		return context.fetchExists(ATTRIBUTEDATA.join(ATTRIBUTES).on(ATTRIBUTES.ID.eq(ATTRIBUTEDATA.ATTRIBUTE_ID)),
+				ATTRIBUTES.TARGET_TABLE.eq("germinatebase")
+							   .and(ATTRIBUTES.NAME.eq("GENESYS_UUID"))
+							   .and(ATTRIBUTEDATA.FOREIGN_ID.eq(germplasmId))
+							   .and(DSL.nullif(DSL.trim(ATTRIBUTEDATA.VALUE), "").isNotNull()))
+				&& !context.fetchExists(DSL.table("cousin_genesys_updates"), DSL.field("germinatebase_id").eq(germplasmId));
+	}
+
+	/**
+	 * The GENESYS_* attributes of a germplasm edited with the data of Genesys: those of the accession now (one it no
+	 * longer has is removed). The accession has to be the one of the triplet of the germplasm, and the germplasm not
+	 * imported from Genesys: false (nothing saved) otherwise.
+	 */
+	public static boolean saveAttributes(DSLContext context, Integer germplasmId, String uuid, String genesysToken)
+			throws NotFoundException, GenesysException, CousinGermplasmEdit.EditException, CousinGermplasmEdit.NotFoundException
+	{
+		McpdRecord mcpd = context.selectFrom(MCPD).where(MCPD.GERMINATEBASE_ID.eq(germplasmId)).fetchAny();
+		if (mcpd == null)
+			throw new NotFoundException();
+		if (isImported(context, germplasmId))
+			return false;
+
+		JsonObject accession = fetch(uuid, genesysToken);
+		String instcode = trim(mcpd.getInstcode());
+		String genus = trim(mcpd.getGenus());
+		String accenumb = trim(mcpd.getAccenumb());
+		if (instcode == null || genus == null || accenumb == null
+				|| !instcode.equalsIgnoreCase(accessionText(accession, "instituteCode"))
+				|| !genus.equalsIgnoreCase(accessionText(accession, "genus"))
+				|| !CousinGenesysSearch.comparable(accenumb).equals(CousinGenesysSearch.comparable(accessionText(accession, "accessionNumber"))))
+			return false;
+
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> attributes = (List<Map<String, Object>>) build(context, germplasmId, accession, null).get("attributes");
+		Map<String, Object> request = new LinkedHashMap<>();
+		CousinGermplasmEdit.GENESYS_ATTRIBUTES.forEach(name -> request.put(name, null));
+		attributes.forEach(a -> request.put((String) a.get("name"), Map.of("value", a.get("value"), "description", a.get("description"))));
+
+		// First: the germplasm is never left with the attributes but taken as imported
+		context.execute("INSERT INTO `cousin_genesys_updates` (`germinatebase_id`) VALUES (?) ON DUPLICATE KEY UPDATE `updated_on` = CURRENT_TIMESTAMP", germplasmId);
+		CousinGermplasmEdit.updateGenesysAttributes(context, germplasmId, request);
+		return true;
 	}
 
 	/** The whole accession of Genesys (GET /api/v2/acn/{uuid}) */
@@ -494,10 +558,11 @@ public class CousinGenesysPassport
 		return result;
 	}
 
-	private static JsonArray array(String value)
+	private static JsonArray array(String... values)
 	{
 		JsonArray result = new JsonArray();
-		result.add(value);
+		for (String value : values)
+			result.add(value);
 		return result;
 	}
 

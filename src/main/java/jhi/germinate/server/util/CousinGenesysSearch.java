@@ -425,11 +425,20 @@ public class CousinGenesysSearch
 		return 0;
 	}
 
-	/** The exact number in its ways of being written: separators and leading zeros */
+	/** The exact number in its ways of being written: without its spaces, separators and leading zeros (Genesys ignores the case) */
 	static List<String> exactVariants(String value)
 	{
 		LinkedHashSet<String> result = new LinkedHashSet<>();
 		result.add(value);
+		String compact = value.replaceAll("\\s+", "");
+		result.add(compact);
+		addExactVariants(result, value);
+		addExactVariants(result, compact);
+		return new ArrayList<>(result);
+	}
+
+	private static void addExactVariants(Set<String> result, String value)
+	{
 		Matcher m = NUMBER.matcher(value);
 		if (m.matches())
 		{
@@ -447,24 +456,23 @@ public class CousinGenesysSearch
 					result.add(prefix + separator + number + suffix);
 			}
 		}
-		else
-		{
-			result.add(value.replaceAll("\\s+", ""));
-		}
-		return new ArrayList<>(result);
 	}
 
-	/** The beginnings (value%): the number with no separator, a space or a hyphen after the letters */
+	/** The beginnings (value%): the number without its spaces, and with no separator, a space or a hyphen after the letters */
 	static List<String> prefixVariants(String value)
 	{
 		LinkedHashSet<String> result = new LinkedHashSet<>();
-		result.add(value);
-		Matcher m = NUMBER.matcher(value);
-		if (m.matches() && !m.group(1).trim().isEmpty())
+		String compact = value.replaceAll("\\s+", "");
+		for (String written : List.of(value, compact))
 		{
-			String prefix = m.group(1).trim();
-			for (String separator : List.of("", " ", "-"))
-				result.add(prefix + separator + m.group(2) + m.group(3));
+			result.add(written);
+			Matcher m = NUMBER.matcher(written);
+			if (m.matches() && !m.group(1).trim().isEmpty())
+			{
+				String prefix = m.group(1).trim();
+				for (String separator : List.of("", " ", "-"))
+					result.add(prefix + separator + m.group(2) + m.group(3));
+			}
 		}
 		return new ArrayList<>(result);
 	}

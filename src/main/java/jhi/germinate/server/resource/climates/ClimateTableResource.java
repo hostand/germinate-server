@@ -4,10 +4,10 @@ import jakarta.ws.rs.Path;
 import jhi.gatekeeper.resource.PaginatedResult;
 import jhi.germinate.resource.PaginatedRequest;
 import jhi.germinate.resource.ViewTableClimatesWithRestrictions;
-import jhi.germinate.server.Database;
-import jhi.germinate.server.database.codegen.tables.pojos.ViewTableClimates;
+import jhi.germinate.resource.enums.UserType;
+import jhi.germinate.server.*;
 import jhi.germinate.server.resource.BaseResource;
-import jhi.germinate.server.util.Secured;
+import jhi.germinate.server.util.*;
 import org.jooq.*;
 import org.jooq.impl.DSL;
 
@@ -55,7 +55,33 @@ public class ClimateTableResource extends BaseResource
 
 			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
 
+			// COUSIN: what a data curator or an administrator can do with each one
+			AuthenticationFilter.UserDetails user = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
+			if (user != null && user.isAtLeast(UserType.DATA_CURATOR))
+				result.forEach(climate -> climate.setAccess(CousinVariableEdit.CLIMATE.access(context, user, climate.getClimateId())));
+
 			return new PaginatedResult<>(result, count);
+		}
+	}
+
+	/** COUSIN: the ids of all the climates of the table (its "select all"), as those of the traits */
+	@POST
+	@Path("/ids")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public PaginatedResult<List<Integer>> postClimateTableIds(PaginatedRequest request)
+		throws SQLException
+	{
+		processRequest(request);
+		try (Connection conn = Database.getConnection())
+		{
+			DSLContext context = Database.getContext(conn);
+			SelectJoinStep<Record1<Integer>> from = context.selectDistinct(VIEW_TABLE_CLIMATES.CLIMATE_ID).from(VIEW_TABLE_CLIMATES);
+
+			where(from, filters);
+
+			List<Integer> result = from.fetchInto(Integer.class);
+			return new PaginatedResult<>(result, result.size());
 		}
 	}
 }

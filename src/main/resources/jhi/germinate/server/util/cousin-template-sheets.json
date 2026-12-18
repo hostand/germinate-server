@@ -1,0 +1,229 @@
+{
+ "_comment": "COUSIN: the fixed sheets of the Germinate upload templates (germinate-data-templates, trials-data.xlsx and environmental-data.xlsx), written as they are by CousinTemplateExcel.",
+ "trials": {
+  "METADATA": [
+   [
+    "LABEL",
+    "DEFINITION",
+    "VALUE"
+   ],
+   [
+    "Title",
+    "A name given to the resource. Typically, a Title will be a name by which the resource is formally known."
+   ],
+   [
+    "Description",
+    "An account of the resource. Description may include but is not limited to: an abstract, a table of contents, a graphical representation, or a free-text account of the resource."
+   ],
+   [
+    "Rights",
+    "Information about rights held in and over the resource. Typically, rights information includes a statement about various property rights associated with the resource, including intellectual property rights."
+   ],
+   [
+    "Date of creation",
+    "A point or period of time associated with an event in the lifecycle of the resource. Date may be used to express temporal information at any level of granularity. Recommended best practice is to use an encoding scheme, such as the W3CDTF profile of ISO 8601 [W3CDTF]."
+   ],
+   [
+    "Publisher",
+    "An entity responsible for making the resource available. Examples of a Publisher include a person, an organization, or a service. Typically, the name of a Publisher should be used to indicate the entity."
+   ],
+   [
+    "Format",
+    "The file format, physical medium, or dimensions of the resource. Examples of dimensions include size and duration. Recommended best practice is to use a controlled vocabulary such as the list of Internet Media Types [MIME]."
+   ],
+   [
+    "Language",
+    "A language of the resource. Recommended best practice is to use a controlled vocabulary such as RFC 4646 [RFC4646]."
+   ],
+   [
+    "Source",
+    "A related resource from which the described resource is derived. The described resource may be derived from the related resource in whole or in part. Recommended best practice is to identify the related resource by means of a string conforming to a formal identification system."
+   ],
+   [
+    "Type",
+    "The nature or genre of the resource. Recommended best practice is to use a controlled vocabulary such as the DCMI Type Vocabulary [DCMITYPE]. To describe the file format, physical medium, or dimensions of the resource, use the Format element."
+   ],
+   [
+    "Subject",
+    "The topic of the resource. Typically, the subject will be represented using keywords, key phrases, or classification codes. Recommended best practice is to use a controlled vocabulary."
+   ],
+   [
+    "Contact",
+    "The individual that can be contacted about this dataset."
+   ],
+   [
+    "Investigation Title",
+    "Human-readable string summarising the investigation."
+   ],
+   [
+    "Investigation Description",
+    "Human-readable text describing the investigation in more detail."
+   ],
+   [
+    "Investigation unique ID",
+    "Identifier comprising the unique name of the institution/database hosting the submission of the investigation data, and the accession number of the investigation in that institution."
+   ],
+   [
+    "Associated data file link",
+    "Link to the data file (or digital object) in a public database or in a persistent institutional repository; or identifier of the data file when submitted together with the MIAPPE submission."
+   ],
+   [
+    "Associated data file description",
+    "Description of the format of the data file. May be a standard file format name, or a description of organization of the data in a tabular file."
+   ],
+   [
+    "Associated data file version",
+    "The version of the dataset (the actual data)."
+   ],
+   [
+    "Information",
+    "The \"PHENOTYPES\" sheet should contain a definition of the different phenotypic traits evaluated in your experiment. The \"DATA\" sheet should contain the phenotype values in a matrix format where the columns are the phenotype names and the rows are lines/germplasm names (ACCENUMB of the MCPD). Each cell should contain the phenotype value for the combination of phenotype and line/germplasm. Missing data should be represented by an empty cell (not NA or a dash). See the \"DATA_EXAMPLE \" sheet for an example. Also note, that we only deal with means, i.e. for each line/germplasm and phenotype there should only be one value. Replicates can be submitted across years by entereing them as different phenotype datasets. For example 'Phenotype Experiment 2016' and 'Phenotype Experiment 2017'."
+   ],
+   [
+    "Additional Information",
+    "Please include any additional information that details how this experiment was carried out in a text or Word document and send along with this template. If there are any images please send these as individual JPG files. Mandatory fields are highlighted in yellow."
+   ],
+   [
+    "Help and Assistance",
+    "If you have any queries or want to discuss your data or require assistance in filling in this template please contact us on germinate@hutton.ac.uk"
+   ]
+  ],
+  "COLLABORATORS": [
+   [
+    "Last Name",
+    "First Name",
+    "Contributor role",
+    "Contributor ID",
+    "Email",
+    "Phone",
+    "Contributor",
+    "Address",
+    "Country"
+   ],
+   [
+    "Last name (surname) of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "First name (and middle name if available) of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Type of contribution of the person to the investigation (e.g. data submitter; author; corresponding author)",
+    "An identifier for the data submitter. If that submitter is an individual, ORCID identifiers are recommended.",
+    "E-mail address of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Phone number of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Author's affiliation when the resource was created.",
+    "Address of institution of affiliation when the resource was created.",
+    "The 2 letter country code of the institution (ISO 3166-1 alpha-2)."
+   ]
+  ]
+ },
+ "climate": {
+  "METADATA": [
+   [
+    "LABEL",
+    "DEFINITION",
+    "VALUE"
+   ],
+   [
+    "Title",
+    "A name given to the resource. Typically, a Title will be a name by which the resource is formally known."
+   ],
+   [
+    "Description",
+    "An account of the resource. Description may include but is not limited to: an abstract, a table of contents, a graphical representation, or a free-text account of the resource."
+   ],
+   [
+    "Rights",
+    "Information about rights held in and over the resource. Typically, rights information includes a statement about various property rights associated with the resource, including intellectual property rights."
+   ],
+   [
+    "Date of creation",
+    "A point or period of time associated with an event in the lifecycle of the resource. Date may be used to express temporal information at any level of granularity. Recommended best practice is to use an encoding scheme, such as the W3CDTF profile of ISO 8601 [W3CDTF]."
+   ],
+   [
+    "Publisher",
+    "An entity responsible for making the resource available. Examples of a Publisher include a person, an organization, or a service. Typically, the name of a Publisher should be used to indicate the entity."
+   ],
+   [
+    "Format",
+    "The file format, physical medium, or dimensions of the resource. Examples of dimensions include size and duration. Recommended best practice is to use a controlled vocabulary such as the list of Internet Media Types [MIME]."
+   ],
+   [
+    "Language",
+    "A language of the resource. Recommended best practice is to use a controlled vocabulary such as RFC 4646 [RFC4646]."
+   ],
+   [
+    "Source",
+    "A related resource from which the described resource is derived. The described resource may be derived from the related resource in whole or in part. Recommended best practice is to identify the related resource by means of a string conforming to a formal identification system."
+   ],
+   [
+    "Type",
+    "The nature or genre of the resource. Recommended best practice is to use a controlled vocabulary such as the DCMI Type Vocabulary [DCMITYPE]. To describe the file format, physical medium, or dimensions of the resource, use the Format element."
+   ],
+   [
+    "Subject",
+    "The topic of the resource. Typically, the subject will be represented using keywords, key phrases, or classification codes. Recommended best practice is to use a controlled vocabulary."
+   ],
+   [
+    "Contact",
+    "The individual that can be contacted about this dataset."
+   ],
+   [
+    "Investigation Title",
+    "Human-readable string summarising the investigation."
+   ],
+   [
+    "Investigation Description",
+    "Human-readable text describing the investigation in more detail."
+   ],
+   [
+    "Investigation unique ID",
+    "Identifier comprising the unique name of the institution/database hosting the submission of the investigation data, and the accession number of the investigation in that institution."
+   ],
+   [
+    "Associated data file link",
+    "Link to the data file (or digital object) in a public database or in a persistent institutional repository; or identifier of the data file when submitted together with the MIAPPE submission."
+   ],
+   [
+    "Associated data file description",
+    "Description of the format of the data file. May be a standard file format name, or a description of organization of the data in a tabular file."
+   ],
+   [
+    "Associated data file version",
+    "The version of the dataset (the actual data)."
+   ],
+   [
+    "Information",
+    "The \"ENVIRONMENT VARIABLES\" sheet should contain a definition of the different climactic variables evaluated in your experiment. The \"DATA\" sheet should contain the climate values in a matrix format where the columns are the climate names and the rows are lines/germplasm names (ACCENUMB of the MCPD). Each cell should contain the climate value for the combination of climate and line/germplasm. Missing data should be represented by an empty cell (not NA or a dash). See the \"DATA_EXAMPLE \" sheet for an example. Also note, that we only deal with means, i.e. for each line/germplasm and climate there should only be one value."
+   ],
+   [
+    "Additional Information",
+    "Please include any additional information that details how this experiment was carried out in a text or Word document and send along with this template. If there are any images please send these as individual JPG files. Mandatory fields are highlighted in yellow."
+   ],
+   [
+    "Help and Assistance",
+    "If you have any queries or want to discuss your data or require assistance in filling in this template please contact us on germinate@hutton.ac.uk"
+   ]
+  ],
+  "COLLABORATORS": [
+   [
+    "Last Name",
+    "First Name",
+    "Contributor role",
+    "Contributor ID",
+    "Email",
+    "Phone",
+    "Contributor",
+    "Address",
+    "Country"
+   ],
+   [
+    "Last name (surname) of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "First name (and middle name if available) of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Type of contribution of the person to the investigation (e.g. data submitter; author; corresponding author)",
+    "An identifier for the data submitter. If that submitter is an individual, ORCID identifiers are recommended.",
+    "E-mail address of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Phone number of the author(s), researcher(s), scientist(s), student(s) responsible for producing the information product.",
+    "Author's affiliation when the resource was created.",
+    "Address of institution of affiliation when the resource was created.",
+    "The 2 letter country code of the institution (ISO 3166-1 alpha-2)."
+   ]
+  ]
+ }
+}

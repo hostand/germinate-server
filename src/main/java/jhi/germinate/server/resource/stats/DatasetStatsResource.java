@@ -45,6 +45,8 @@ public class DatasetStatsResource extends ContextResource
 				 PrintWriter bw = new PrintWriter(new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))))
 			{
 				DSLContext context = Database.getContext(conn);
+				// COUSIN: the statistics count the public datasets only
+				availableDatasets.retainAll(CousinDatasetEmbargo.publicIds(context));
 				Set<String> years = new TreeSet<>();
 				Map<String, DatasetStats> datasetTypeToStats = new TreeMap<>();
 

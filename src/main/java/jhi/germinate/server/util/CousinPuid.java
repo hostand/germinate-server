@@ -24,6 +24,22 @@ public class CousinPuid
 		+ " AND NULLIF(TRIM(COALESCE(NULLIF(TRIM(m.`genus`), ''), t.`genus`)), '') IS NOT NULL"
 		+ " AND NULLIF(TRIM(COALESCE(NULLIF(TRIM(m.`accenumb`), ''), g.`name`)), '') IS NOT NULL";
 
+	private static final String CLEAR_DEFAULT = "UPDATE `mcpd` m"
+		+ " JOIN `germinatebase` g ON g.`id` = m.`germinatebase_id`"
+		+ " LEFT JOIN `taxonomies` t ON t.`id` = g.`taxonomy_id`"
+		+ " SET m.`puid` = NULL"
+		+ " WHERE m.`germinatebase_id` = ?"
+		+ " AND UPPER(TRIM(m.`puid`)) = UPPER(CONCAT(TRIM(m.`instcode`), ':', TRIM(COALESCE(NULLIF(TRIM(m.`genus`), ''), t.`genus`)), ':', TRIM(COALESCE(NULLIF(TRIM(m.`accenumb`), ''), g.`name`))))";
+
+	/**
+	 * Clears the PUID of a germplasm when it is the default one, before its INSTCODE changes (fill then makes the new
+	 * one). Any other PUID (a DOI, ...) stays.
+	 */
+	public static int clearDefault(DSLContext context, int germplasmId)
+	{
+		return context.execute(CLEAR_DEFAULT, germplasmId);
+	}
+
 	/** The default PUID of one germplasm (germplasmId) or of all of them (null). Returns the number set. */
 	public static int fill(DSLContext context, Integer germplasmId)
 	{

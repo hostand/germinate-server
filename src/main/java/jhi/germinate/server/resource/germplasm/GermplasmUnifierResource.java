@@ -169,7 +169,9 @@ public class GermplasmUnifierResource extends ContextResource
 			List<String> otherNames = others.stream().map(Germinatebase::getName).collect(Collectors.toList());
 
 			// Check the synonyms of the preferred germplasm
-			SynonymsRecord synonymsRecord = context.selectFrom(SYNONYMS).where(SYNONYMS.SYNONYMTYPE_ID.eq(1).and(SYNONYMS.FOREIGN_ID.eq(preferredId))).fetchAny();
+			// COUSIN: the records moved from the others are joined into one (a record each repeats the germplasm in the tables)
+			List<SynonymsRecord> synonymsRecords = context.selectFrom(SYNONYMS).where(SYNONYMS.SYNONYMTYPE_ID.eq(1).and(SYNONYMS.FOREIGN_ID.eq(preferredId))).orderBy(SYNONYMS.ID).fetch();
+			SynonymsRecord synonymsRecord = synonymsRecords.isEmpty() ? null : synonymsRecords.get(0);
 			// Create if it doesn't exist
 			if (synonymsRecord == null)
 			{
@@ -179,13 +181,18 @@ public class GermplasmUnifierResource extends ContextResource
 				synonymsRecord.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 			}
 			// Update the synonyms to include the ones that have just been removed.
-			Set<String> synonyms = new HashSet<>();
-			if (!CollectionUtils.isEmpty(synonymsRecord.getSynonyms()))
-				synonyms.addAll(Arrays.asList(synonymsRecord.getSynonyms()));
+			Set<String> synonyms = new LinkedHashSet<>();
+			for (SynonymsRecord record : synonymsRecords)
+			{
+				if (!CollectionUtils.isEmpty(record.getSynonyms()))
+					synonyms.addAll(Arrays.asList(record.getSynonyms()));
+			}
 			synonyms.addAll(otherNames);
 			synonymsRecord.setSynonyms(synonyms.toArray(new String[0]));
 			// Store back to the database
 			synonymsRecord.store();
+			for (int i = 1; i < synonymsRecords.size(); i++)
+				synonymsRecords.get(i).delete();
 
 			// Update the names in the genotype files
 			context.select(VIEW_TABLE_DATASETS.SOURCE_FILE).from(VIEW_TABLE_DATASETS).where(VIEW_TABLE_DATASETS.IS_EXTERNAL.eq(false).and(VIEW_TABLE_DATASETS.SOURCE_FILE.isNotNull()).and(VIEW_TABLE_DATASETS.DATASET_TYPE.eq("genotype"))).fetchInto(String.class)

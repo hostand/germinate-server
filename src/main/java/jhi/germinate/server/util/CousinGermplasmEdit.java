@@ -55,7 +55,8 @@ import static jhi.germinate.server.database.codegen.tables.Taxonomies.TAXONOMIES
  * Unlike the import, an edit changes only what it is sent (a field left out stays as it is), an empty value clears the
  * field, and the values derived from a field are replaced, not added (the institution of a type, the MCPD pedigree, the
  * remarks, the synonyms of ACCENAME and OTHERNUMB; other synonyms and a display name of its own are kept).
- * GENUS and ACCENUMB can't be edited, nor INSTCODE once the germplasm has one: the three identify the germplasm.
+ * GENUS and ACCENUMB can't be edited, nor INSTCODE here once the germplasm has one: the three identify the germplasm
+ * (INSTCODE is changed with its institution, see GermplasmInstitutionResource).
  * A germplasm left without PUID gets INSTCODE:GENUS:ACCENUMB (CousinPuid).
  * <p>
  * The conservation and the EURISCO / in-situ descriptors (CousinMcpdColumns): CONSERVATION E or I; NICODE a country
@@ -513,7 +514,7 @@ public class CousinGermplasmEdit
 		editAttributes(context, germplasmId, request, true, false);
 	}
 
-	/** As updateAttributes, the GENESYS_* attributes taken too (only the import from Genesys writes them) */
+	/** As updateAttributes, the GENESYS_* attributes taken too (only the import from Genesys and the edit with its data write them) */
 	public static void updateGenesysAttributes(DSLContext context, Integer germplasmId, Map<String, Object> request)
 		throws EditException, NotFoundException
 	{

@@ -122,7 +122,8 @@ public class CousinFileresources
 	}
 
 	/**
-	 * The resources linked to datasets get the state of their datasets (the most restricted one: hidden 3, private 2,
+	 * The resources linked to datasets get the state in force of their datasets (an embargo counts, see
+	 * CousinDatasetEmbargo; the most restricted one: hidden 3, private 2,
 	 * public 1, the ids of datasetstates) and, without creator, the creator of one of them. Run at the start of the
 	 * server, after an import, after a dataset or a resource is saved.
 	 */
@@ -130,7 +131,7 @@ public class CousinFileresources
 	{
 		try
 		{
-			context.execute("UPDATE `fileresources` f JOIN (SELECT dfr.`fileresource_id` AS id, MAX(d.`dataset_state_id`) AS state, MIN(d.`created_by`) AS creator FROM `datasetfileresources` dfr JOIN `datasets` d ON d.`id` = dfr.`dataset_id` GROUP BY dfr.`fileresource_id`) x ON x.id = f.`id` SET f.`fileresourcestate_id` = x.state, f.`created_by` = COALESCE(f.`created_by`, x.creator) WHERE f.`fileresourcestate_id` <> x.state OR (f.`created_by` IS NULL AND x.creator IS NOT NULL)");
+			context.execute("UPDATE `fileresources` f JOIN (SELECT dfr.`fileresource_id` AS id, MAX(" + CousinDatasetEmbargo.STATE_IN_FORCE_SQL.replace("`datasets`.", "d.") + ") AS state, MIN(d.`created_by`) AS creator FROM `datasetfileresources` dfr JOIN `datasets` d ON d.`id` = dfr.`dataset_id` GROUP BY dfr.`fileresource_id`) x ON x.id = f.`id` SET f.`fileresourcestate_id` = x.state, f.`created_by` = COALESCE(f.`created_by`, x.creator) WHERE f.`fileresourcestate_id` <> x.state OR (f.`created_by` IS NULL AND x.creator IS NOT NULL)");
 		}
 		catch (Exception e)
 		{

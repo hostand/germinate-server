@@ -1,9 +1,8 @@
 package jhi.germinate.server.resource.traits;
 
+import com.google.gson.JsonObject;
 import jhi.germinate.resource.enums.UserType;
 import jhi.germinate.server.*;
-import jhi.germinate.server.database.codegen.tables.pojos.Phenotypes;
-import jhi.germinate.server.database.codegen.tables.records.PhenotypesRecord;
 import jhi.germinate.server.resource.ContextResource;
 import jhi.germinate.server.util.*;
 import org.jooq.DSLContext;
@@ -16,7 +15,6 @@ import java.sql.*;
 import java.util.List;
 
 import static jhi.germinate.server.database.codegen.tables.Phenotypedata.*;
-import static jhi.germinate.server.database.codegen.tables.Phenotypes.*;
 import static jhi.germinate.server.database.codegen.tables.Trialsetup.TRIALSETUP;
 
 @Path("trait/{traitId:\\d+}")
@@ -25,40 +23,42 @@ public class TraitResource extends ContextResource
 	@PathParam("traitId")
 	private Integer traitId;
 
+	// COUSIN: a trait read for its edition, changed and deleted (the rules: CousinVariableEdit)
+
+	@GET
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.DATA_CURATOR)
+	public Response getTrait()
+		throws SQLException
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			return CousinVariableEdit.TRAIT.get(Database.getContext(conn), (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), traitId);
+		}
+	}
+
 	@PATCH
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	@Secured(UserType.ADMIN)
-	public boolean patchTrait(Phenotypes updatedTrait)
-		throws SQLException, IOException
+	@Secured(UserType.DATA_CURATOR)
+	public Response patchTrait(JsonObject content)
+		throws SQLException
 	{
-		if (updatedTrait == null || StringUtils.isEmpty(updatedTrait.getName()))
-		{
-			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
-			return false;
-		}
-
 		try (Connection conn = Database.getConnection())
 		{
-			DSLContext context = Database.getContext(conn);
+			return CousinVariableEdit.TRAIT.update(Database.getContext(conn), (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), traitId, content);
+		}
+	}
 
-			PhenotypesRecord trait = context.selectFrom(PHENOTYPES).where(PHENOTYPES.ID.eq(traitId)).fetchAny();
-
-			if (trait == null)
-			{
-				resp.sendError(Response.Status.NOT_FOUND.getStatusCode());
-				return false;
-			}
-
-			trait.setName(updatedTrait.getName());
-			trait.setShortName(updatedTrait.getShortName());
-			trait.setDescription(updatedTrait.getDescription());
-			trait.setDatatype(updatedTrait.getDatatype());
-			if (updatedTrait.getRestrictions() != null)
-				trait.setRestrictions(updatedTrait.getRestrictions());
-			if (updatedTrait.getUnitId() != null)
-				trait.setUnitId(updatedTrait.getUnitId());
-			return trait.store() > 0;
+	@DELETE
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.DATA_CURATOR)
+	public Response deleteTrait()
+		throws SQLException
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			return CousinVariableEdit.TRAIT.delete(Database.getContext(conn), (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), traitId);
 		}
 	}
 

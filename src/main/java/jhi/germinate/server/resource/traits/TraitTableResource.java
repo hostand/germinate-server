@@ -2,11 +2,12 @@ package jhi.germinate.server.resource.traits;
 
 import jakarta.ws.rs.Path;
 import jhi.gatekeeper.resource.PaginatedResult;
-import jhi.germinate.resource.PaginatedRequest;
-import jhi.germinate.server.Database;
+import jhi.germinate.resource.*;
+import jhi.germinate.resource.enums.UserType;
+import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableTraits;
 import jhi.germinate.server.resource.BaseResource;
-import jhi.germinate.server.util.Secured;
+import jhi.germinate.server.util.*;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
@@ -27,7 +28,7 @@ public class TraitTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public PaginatedResult<List<ViewTableTraits>> postTraitTable(PaginatedRequest request)
+	public PaginatedResult<List<ViewTableTraitsWithAccess>> postTraitTable(PaginatedRequest request)
 		throws SQLException
 	{
 		processRequest(request);
@@ -44,11 +45,25 @@ public class TraitTableResource extends BaseResource
 			// Filter here!
 			where(from, filters, true);
 
-			List<ViewTableTraits> result = setPaginationAndOrderBy(from)
+			List<ViewTableTraitsWithAccess> result = setPaginationAndOrderBy(from)
 				.fetch()
-				.into(ViewTableTraits.class);
+				.into(ViewTableTraitsWithAccess.class);
 
 			long count = previousCount == -1 ? context.fetchOne("SELECT FOUND_ROWS()").into(Long.class) : previousCount;
+
+			// COUSIN: what a data curator or an administrator can do with each one
+			AuthenticationFilter.UserDetails user = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
+			if (user != null && user.isAtLeast(UserType.DATA_CURATOR))
+			{
+				for (ViewTableTraitsWithAccess trait : result)
+				{
+					CousinVariableEdit.Access access = CousinVariableEdit.TRAIT.access(context, user, trait.getTraitId());
+					trait.setEditLocked(access.editLock == null ? null : access.editLock.name());
+					trait.setDeleteLocked(access.deleteLock == null ? null : access.deleteLock.name());
+					trait.setObservationDateOf(access.observationDateOf);
+					trait.setUsedCount(access.valueCount + access.geotiffCount);
+				}
+			}
 
 			return new PaginatedResult<>(result, count);
 		}

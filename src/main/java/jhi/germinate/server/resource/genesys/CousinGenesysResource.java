@@ -125,6 +125,66 @@ public class CousinGenesysResource
 	}
 
 	/**
+	 * Whether the germplasm was imported from Genesys { imported }: then it isn't improved from it (one edited with the
+	 * data of Genesys is not imported: it can be updated again).
+	 */
+	@GET
+	@Path("/germplasm/{germplasmId}/source")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.DATA_CURATOR)
+	public Response getGermplasmSource(@PathParam("germplasmId") Integer germplasmId)
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			return Response.ok(Map.of("imported", CousinGenesysPassport.isImported(Database.getContext(conn), germplasmId))).build();
+		}
+		catch (Exception e)
+		{
+			e.printStackTrace();
+			return Response.serverError().build();
+		}
+	}
+
+	/**
+	 * The GENESYS_* attributes of the germplasm, edited with the data of Genesys (passport edit, "Improve data"): { uuid }
+	 * of the accession, whose values are asked to Genesys again. 409: imported from Genesys, or not the accession of its
+	 * triplet; the token as getGermplasm.
+	 */
+	@POST
+	@Path("/germplasm/{germplasmId}/attributes")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	@Secured(UserType.DATA_CURATOR)
+	public Response postGermplasmAttributes(@PathParam("germplasmId") Integer germplasmId, Map<String, Object> request, @Context HttpServletRequest req)
+	{
+		Response refused = refuse(req);
+		if (refused != null)
+			return refused;
+		Object uuid = request == null ? null : request.get("uuid");
+		if (germplasmId == null || !(uuid instanceof String) || !((String) uuid).trim().matches("[0-9a-fA-F-]{36}"))
+			return Response.status(Response.Status.BAD_REQUEST).build();
+
+		try (Connection conn = Database.getConnection())
+		{
+			boolean saved = CousinGenesysPassport.saveAttributes(Database.getContext(conn), germplasmId, ((String) uuid).trim(), token(req));
+			return saved ? Response.ok(Map.of("saved", true)).build() : Response.status(Response.Status.CONFLICT).build();
+		}
+		catch (CousinGenesysPassport.NotFoundException | CousinGermplasmEdit.NotFoundException e)
+		{
+			return Response.status(Response.Status.NOT_FOUND).build();
+		}
+		catch (CousinGenesysPassport.GenesysException e)
+		{
+			return Response.status(Response.Status.BAD_GATEWAY).entity(Map.of("genesysStatus", e.status)).build();
+		}
+		catch (Exception e)
+		{
+			e.printStackTrace();
+			return Response.serverError().build();
+		}
+	}
+
+	/**
 	 * The images of a Genesys accession added to the germplasm (passport edit, "Include images"): { uuid } of the accession.
 	 * Those already brought from Genesys for the germplasm are left out. 200 { images: number added }; the token as getGermplasm.
 	 */

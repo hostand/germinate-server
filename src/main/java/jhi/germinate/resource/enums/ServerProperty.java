@@ -89,6 +89,12 @@ public enum ServerProperty
 	// COUSIN: the Genesys integration (Settings > Advanced > Integrations): on/off and its API token (Authorization: API-Token)
 	GENESYS_ENABLED("genesys.enabled", "false", false),
 	GENESYS_API_TOKEN("genesys.api.token", null, false),
+	// COUSIN: the GDAL integration (Settings > Advanced > Integrations): the service converting the GeoTIFFs, its address and token
+	GDAL_ENABLED("gdal.enabled", "false", false),
+	GDAL_URL("gdal.url", null, false),
+	GDAL_TOKEN("gdal.token", null, false),
+	// COUSIN: the largest GeoTIFF taken, in GB (none: no limit)
+	GDAL_MAX_FILE_SIZE("gdal.max.file.size", null, false),
 	EMAIL_USERNAME("email.username", null, false),
 	EMAIL_PASSWORD("email.password", null, false),
 	EMAIL_SERVER("email.server", null, false),

@@ -29,7 +29,7 @@ public class InstitutionDatasetTableResource extends BaseResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public Response postInstitutionTable(PaginatedRequest request)
+	public Response postInstitutionTable(PaginatedRequest request, @QueryParam("publicOnly") Boolean publicOnly)
 			throws SQLException
 	{
 		processRequest(request);
@@ -58,7 +58,23 @@ public class InstitutionDatasetTableResource extends BaseResource
 
 			CousinInstitutionCoordinates.fill(context, result);
 
+			// COUSIN: the statistics count the public datasets only
+			if (Boolean.TRUE.equals(publicOnly))
+				availableDatasets.retainAll(CousinDatasetEmbargo.publicIds(context));
+
+			// COUSIN: the type of each dataset (every type, the view splits four of them only)
+			Map<Integer, String> typeOf = new HashMap<>();
+			context.fetch("SELECT d.`id`, COALESCE(t.`description`, 'unknown') FROM `datasets` d LEFT JOIN `datasettypes` t ON t.`id` = d.`datasettype_id`")
+				   .forEach(r -> typeOf.put(r.get(0, Integer.class), r.get(1, String.class)));
+
+			// COUSIN: external datasets counted too, each in its dataset type (as the internal ones)
 			result.forEach(d -> {
+				Integer[] all = restrictIds(d.getAllDatasetIds(), availableDatasets);
+				Map<String, List<Integer>> byType = new LinkedHashMap<>();
+				if (all != null)
+					for (Integer id : all)
+						byType.computeIfAbsent(typeOf.getOrDefault(id, "unknown"), k -> new ArrayList<>()).add(id);
+				d.setDatasetIdsByType(byType);
 				d.setAllDatasetIds(restrictIds(d.getAllDatasetIds(), availableDatasets));
 				d.setClimateDatasetIds(restrictIds(d.getClimateDatasetIds(), availableDatasets));
 				d.setGenotypeDatasetIds(restrictIds(d.getGenotypeDatasetIds(), availableDatasets));

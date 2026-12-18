@@ -49,4 +49,8 @@ public class ClientConfiguration
 	private HiddenColumns      hiddenColumns;
 	private Boolean            supportsFeedback;
 	private String             genesysUrl;
+	// COUSIN: whether GeoTIFFs can be uploaded (the GDAL integration on)
+	private Boolean            geotiffEnabled;
+	// COUSIN: the largest GeoTIFF taken, in GB (null: no limit)
+	private Double             geotiffMaxFileSize;
 }

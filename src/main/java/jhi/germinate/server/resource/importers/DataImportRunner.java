@@ -44,7 +44,9 @@ public class DataImportRunner
 												 .and(DATA_IMPORT_JOBS.STATUS.eq(DataImportJobsStatus.completed))
 												 .and(DATA_IMPORT_JOBS.IMPORTED.eq(false))
 												 // Check that there aren't any ERROR status types in there (all the ones that are there are WARNING).
-												 .and(DSL.field("JSON_CONTAINS(" + DATA_IMPORT_JOBS.FEEDBACK.getName() + ", JSON_OBJECT('type', 'WARNING'))").eq(DSL.field("JSON_LENGTH(" + DATA_IMPORT_JOBS.FEEDBACK.getName() + ")")))
+												 // COUSIN: no ERROR among them. The original compared JSON_CONTAINS (0 or 1) with the number of messages,
+												 // so a job with two warnings or more could never be imported (Not Found, nothing shown)
+												 .and(DSL.condition("COALESCE(JSON_CONTAINS(" + DATA_IMPORT_JOBS.FEEDBACK.getName() + ", JSON_OBJECT('type', 'ERROR')), 0) = 0"))
 												 .fetchAnyInto(DataImportJobsRecord.class);
 
 			if (record == null)
@@ -83,6 +85,9 @@ public class DataImportRunner
 			record.setStatus(DataImportJobsStatus.waiting);
 			record.setImported(true);
 			record.store();
+
+			// COUSIN: the steps after the import (permissions, counts...) as soon as its process ends
+			CousinPostImport.watch(info.getId());
 
 			// Return the result
 			AsyncExportResult individualResult = new AsyncExportResult();
@@ -188,7 +193,8 @@ public class DataImportRunner
 			case mcpd:
 				return McpdImporterCommand.CMD_ARGS;
 			case trial:
-				return TrialImporterCommand.CMD_ARGS;
+				// COUSIN: the dataset given on the page (CousinTraitDataImporter)
+				return CousinTrialImporterCommand.CMD_ARGS;
 			case genotype:
 				if (Objects.equals(extension, "xlsx"))
 					return ExcelGenotypeImporterCommand.CMD_ARGS;
@@ -197,7 +203,8 @@ public class DataImportRunner
 				else if (Objects.equals(extension, "hapmap"))
 					return HapmapGenotypeImporterCommand.CMD_ARGS;
 			case pedigree:
-				return PedigreeImporterCommand.CMD_ARGS;
+				// COUSIN: the dataset given on the page, the template of COUSIN (PARENTS, STRINGS) and that of Germinate
+				return CousinPedigreeImporterCommand.CMD_ARGS;
 			case groups:
 				// COUSIN: the template of COUSIN (GROUPS, MEMBERS) and that of Germinate
 				return CousinGroupImporterCommand.CMD_ARGS;

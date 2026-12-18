@@ -65,7 +65,8 @@ public class ApplicationListener implements ServletContextListener
 		backgroundScheduler.scheduleAtFixedRate(new DatasetMetaTask(), 1, 1, TimeUnit.HOURS);
 		// Every minute, check the async job status
 		backgroundScheduler.scheduleAtFixedRate(new DatasetExportJobCheckerTask(), 1, 15, TimeUnit.MINUTES);
-		backgroundScheduler.scheduleAtFixedRate(new DatasetImportJobCheckerTask(), 1, 15, TimeUnit.MINUTES);
+		// COUSIN: imports every minute (as the comment says), so the steps after an import (counts, permissions) follow it closely
+		backgroundScheduler.scheduleAtFixedRate(new DatasetImportJobCheckerTask(), 1, 1, TimeUnit.MINUTES);
 		backgroundScheduler.scheduleAtFixedRate(new ImageExifReaderTask(), 5, 1440, TimeUnit.MINUTES);
 		backgroundScheduler.scheduleAtFixedRate(new UserFeedbackEmailRemovalTask(), 0, 1, TimeUnit.DAYS);
 
@@ -73,6 +74,10 @@ public class ApplicationListener implements ServletContextListener
 		// database backup), checked every minute against the settings of that moment: a change is used without a restart
 		// (the first check a minute after start: the start of the database is over then; at once, PDCI could deadlock with it)
 		backgroundScheduler.scheduleAtFixedRate(new SettingsDrivenTasks(), 1, 1, TimeUnit.MINUTES);
+
+		// COUSIN: a new day can start or end the embargo of datasets (CousinDatasetEmbargo): the access of the users and
+		// the state of the linked data resources made again
+		backgroundScheduler.scheduleAtFixedRate(new CousinEmbargoDayTask(), 1, 1, TimeUnit.MINUTES);
 
 	}
 

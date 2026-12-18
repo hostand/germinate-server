@@ -69,6 +69,8 @@ public class SettingsResource
 					.setShowGdprNotification(PropertyWatcher.getBoolean(ServerProperty.GRPD_NOTIFICATION_ENABLED))
 					.setGoogleAnalyticsKey(PropertyWatcher.get(ServerProperty.GOOGLE_ANALYTICS_KEY))
 					.setGenesysUrl(PropertyWatcher.get(ServerProperty.GENESYS_URL))
+					.setGeotiffEnabled(CousinGdal.isEnabled())
+					.setGeotiffMaxFileSize(CousinGdal.maxFileSize())
 					.setHiddenColumns(new HiddenColumns()
 							.setGermplasm(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM, String.class))
 							.setGermplasmAttributes(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM_ATTRIBUTES, String.class))
@@ -131,6 +133,10 @@ public class SettingsResource
 				.setGatekeeperPassword(PropertyWatcher.get(ServerProperty.GATEKEEPER_PASSWORD))
 				.setGenesysEnabled(PropertyWatcher.getBoolean(ServerProperty.GENESYS_ENABLED))
 				.setGenesysApiToken(PropertyWatcher.get(ServerProperty.GENESYS_API_TOKEN))
+				.setGdalEnabled(PropertyWatcher.getBoolean(ServerProperty.GDAL_ENABLED))
+				.setGdalUrl(PropertyWatcher.get(ServerProperty.GDAL_URL))
+				.setGdalToken(PropertyWatcher.get(ServerProperty.GDAL_TOKEN))
+				.setGdalMaxFileSize(CousinGdal.maxFileSize())
 				.setGatekeeperRegistrationRequiresApproval(PropertyWatcher.getBoolean(ServerProperty.GATEKEEPER_REGISTRATION_REQUIRES_APPROVAL))
 				.setPdciEnabled(PropertyWatcher.getBoolean(ServerProperty.PDCI_ENABLED))
 				.setDatabaseBackupEveryDays(PropertyWatcher.getInteger(ServerProperty.DATABASE_BACKUP_EVERY_DAYS))
@@ -230,6 +236,15 @@ public class SettingsResource
 		// COUSIN: the address of the Genesys API (empty: the default of CousinGenesys; no slash at the end, the paths are added to it)
 		PropertyWatcher.set(ServerProperty.GENESYS_URL, StringUtils.isEmpty(config.getGenesysUrl()) ? null : config.getGenesysUrl().trim().replaceAll("/+$", ""));
 		PropertyWatcher.set(ServerProperty.GENESYS_API_TOKEN, StringUtils.isEmpty(config.getGenesysApiToken()) ? null : config.getGenesysApiToken().trim());
+		// COUSIN: the GDAL integration: switched on (or changed) only when its service answers; unchanged, not tested again
+		String gdalUrl = CousinGdal.cleanUrl(config.getGdalUrl());
+		String gdalToken = CousinGdal.cleanToken(config.getGdalToken());
+		boolean gdalUnchanged = CousinGdal.isEnabled() && Objects.equals(gdalUrl, PropertyWatcher.get(ServerProperty.GDAL_URL)) && Objects.equals(gdalToken, PropertyWatcher.get(ServerProperty.GDAL_TOKEN));
+		boolean gdalEnabled = Boolean.TRUE.equals(config.getGdalEnabled()) && (gdalUnchanged || Boolean.TRUE.equals(CousinGdal.test(gdalUrl, gdalToken).get("success")));
+		PropertyWatcher.setBoolean(ServerProperty.GDAL_ENABLED, gdalEnabled);
+		PropertyWatcher.set(ServerProperty.GDAL_URL, gdalUrl);
+		PropertyWatcher.set(ServerProperty.GDAL_TOKEN, gdalToken);
+		PropertyWatcher.setDouble(ServerProperty.GDAL_MAX_FILE_SIZE, config.getGdalMaxFileSize() != null && config.getGdalMaxFileSize() > 0 ? config.getGdalMaxFileSize() : null);
 		PropertyWatcher.setBoolean(ServerProperty.GATEKEEPER_REGISTRATION_REQUIRES_APPROVAL, config.getGatekeeperRegistrationRequiresApproval());
 		PropertyWatcher.setBoolean(ServerProperty.PDCI_ENABLED, config.getPdciEnabled());
 		PropertyWatcher.setPropertyList(ServerProperty.COLORS_CHART, config.getColorsCharts());

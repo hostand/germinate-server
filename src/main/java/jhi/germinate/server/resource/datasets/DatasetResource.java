@@ -18,7 +18,9 @@ import java.sql.*;
 
 import static jhi.germinate.server.database.codegen.tables.Climatedata.CLIMATEDATA;
 import static jhi.germinate.server.database.codegen.tables.Datasetmembers.DATASETMEMBERS;
+import static jhi.germinate.server.database.codegen.tables.Mapoverlays.MAPOVERLAYS;
 import static jhi.germinate.server.database.codegen.tables.Datasets.DATASETS;
+import static jhi.germinate.server.database.codegen.tables.Datasettypes.DATASETTYPES;
 import static jhi.germinate.server.database.codegen.tables.Licenselogs.LICENSELOGS;
 import static jhi.germinate.server.database.codegen.tables.Phenotypedata.PHENOTYPEDATA;
 import static jhi.germinate.server.database.codegen.tables.Stories.STORIES;
@@ -30,7 +32,7 @@ public class DatasetResource extends ContextResource
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public ViewTableDatasets postDataset(Datasets newDataset)
+	public ViewTableDatasets postDataset(CousinDatasetInput newDataset)
 			throws SQLException, IOException
 	{
 		if (newDataset == null || StringUtils.isEmpty(newDataset.getName()) || newDataset.getExperimentId() == null || newDataset.getDatasettypeId() == null || newDataset.getDatasetStateId() == null)
@@ -45,9 +47,29 @@ public class DatasetResource extends ContextResource
 		{
 			DSLContext context = Database.getContext(conn);
 
+			// COUSIN: the embargo days (internal datasets); an external dataset needs its web address
+			boolean external = Boolean.TRUE.equals(newDataset.getIsExternal());
+			if (external && !validUrl(newDataset.getHyperlink()))
+			{
+				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "An external dataset needs a web address (http:// or https://).");
+				return null;
+			}
+			String embargoProblem = external ? null : CousinDatasetEmbargo.problem(newDataset.getEmbargoStart(), newDataset.getEmbargoEnd(), null, null);
+			if (embargoProblem != null)
+			{
+				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), embargoProblem);
+				return null;
+			}
+
 			DatasetsRecord dataset = context.newRecord(DATASETS, newDataset);
 			dataset.setCreatedBy(userDetails.getId());
+			// COUSIN: the date of creation (the record copies the empty one of the request, which would store NULL)
+			if (dataset.getCreatedOn() == null)
+				dataset.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 			dataset.store();
+			CousinDatasetEmbargo.write(context, dataset.getId(), newDataset.getEmbargoStart(), newDataset.getEmbargoEnd(), external);
+			// COUSIN: who created it, its Data Submitter
+			CousinDatasetUpload.linkSubmitter(context, dataset.getId(), jhi.germinate.server.resource.importers.CousinImportDatasetResource.uploader(userDetails), new Timestamp(System.currentTimeMillis()));
 
 			if (newDataset.getLicenseId() != null)
 			{
@@ -68,7 +90,7 @@ public class DatasetResource extends ContextResource
 	@Path("/{datasetId:\\d+}")
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public ViewTableDatasets patchDatasetById(@PathParam("datasetId") Integer datasetId, Datasets updatedDataset)
+	public ViewTableDatasets patchDatasetById(@PathParam("datasetId") Integer datasetId, CousinDatasetInput updatedDataset)
 			throws SQLException, IOException
 	{
 		if (updatedDataset == null || StringUtils.isEmpty(updatedDataset.getName()))
@@ -107,6 +129,21 @@ public class DatasetResource extends ContextResource
 					return null;
 				}
 
+				// COUSIN: the embargo days (internal datasets); only new or changed ones are checked against today
+				boolean external = Boolean.TRUE.equals(dataset.getIsExternal());
+				if (external && !validUrl(updatedDataset.getHyperlink()))
+				{
+					resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "An external dataset needs a web address (http:// or https://).");
+					return null;
+				}
+				java.time.LocalDate[] stored = CousinDatasetEmbargo.read(context, dataset.getId());
+				String embargoProblem = external ? null : CousinDatasetEmbargo.problem(updatedDataset.getEmbargoStart(), updatedDataset.getEmbargoEnd(), stored[0], stored[1]);
+				if (embargoProblem != null)
+				{
+					resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), embargoProblem);
+					return null;
+				}
+
 				dataset.setName(updatedDataset.getName());
 				dataset.setDescription(updatedDataset.getDescription());
 				dataset.setLicenseId(updatedDataset.getLicenseId());
@@ -115,7 +152,22 @@ public class DatasetResource extends ContextResource
 				dataset.setDateEnd(updatedDataset.getDateEnd());
 				dataset.setDatasetStateId(updatedDataset.getDatasetStateId());
 				dataset.setHyperlink(updatedDataset.getHyperlink());
+				// COUSIN: an external dataset holds no data here, so its type may change (internal ones keep theirs: their data is of that type)
+				if (external && updatedDataset.getDatasettypeId() != null)
+				{
+					if (context.fetchExists(DATASETTYPES, DATASETTYPES.ID.eq(updatedDataset.getDatasettypeId())))
+						dataset.setDatasettypeId(updatedDataset.getDatasettypeId());
+					else
+					{
+						resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "Unknown dataset type.");
+						return null;
+					}
+				}
 				dataset.store();
+				CousinDatasetEmbargo.write(context, dataset.getId(), updatedDataset.getEmbargoStart(), updatedDataset.getEmbargoEnd(), external);
+				// COUSIN: its Data Submitter made again from the Gatekeeper data of its creator (institution included)
+				if (dataset.getCreatedBy() != null)
+					CousinDatasetUpload.linkSubmitter(context, dataset.getId(), jhi.germinate.server.resource.importers.CousinImportDatasetResource.uploader(dataset.getCreatedBy()), new Timestamp(System.currentTimeMillis()), true);
 
 				// COUSIN: its resources take its state
 				CousinFileresources.syncWithDatasets(context);
@@ -163,7 +215,12 @@ public class DatasetResource extends ContextResource
 					return false;
 				}
 
+				// COUSIN: the files of its map overlays (GeoTIFFs; their rows go with the dataset)
+				java.util.List<Integer> overlayIds = context.select(MAPOVERLAYS.ID).from(MAPOVERLAYS).where(MAPOVERLAYS.DATASET_ID.eq(datasetId)).fetch(MAPOVERLAYS.ID);
+
 				context.deleteFrom(DATASETS).where(DATASETS.ID.eq(datasetId)).execute();
+
+				CousinGeotiff.deleteFiles(overlayIds);
 
 				ResourceUtils.resetAutoincrement(context, DATASETMEMBERS);
 
@@ -222,5 +279,11 @@ public class DatasetResource extends ContextResource
 				return true;
 			}
 		}
+	}
+
+	/** COUSIN: a web address (http or https, a host), the address of an external dataset */
+	private static boolean validUrl(String value)
+	{
+		return !StringUtils.isEmpty(value) && value.trim().matches("(?i)^https?://(localhost|[^\\s/?#]+\\.[^\\s/?#]+)(:\\d+)?([/?#]\\S*)?$");
 	}
 }

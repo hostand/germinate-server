@@ -19,7 +19,7 @@ package jhi.germinate.server.util.tasks;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-import jhi.germinate.server.Database;
+import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.enums.DataImportJobsStatus;
 import jhi.germinate.server.database.codegen.routines.DatasetMeta;
 import jhi.germinate.server.database.pojo.ImportResult;
@@ -93,20 +93,8 @@ public class DatasetImportJobCheckerTask implements Runnable
 
 							   j.store(DATA_IMPORT_JOBS.STATUS, DATA_IMPORT_JOBS.FEEDBACK);
 
-						   // COUSIN: an import done (not the check of its file): its user and its groups get the permission on its
-						   // datasets when they are not public
-						   if (Boolean.TRUE.equals(j.getImported()))
-						   {
-							   CousinImportPermissions.grant(context, j.getId(), j.getUserId(), j.getDatasetstateId());
-							   // COUSIN: the backups of the import (its data resources) take the state of their datasets
-							   CousinFileresources.syncWithDatasets(context);
-							   // COUSIN: the institutions of the import completed from FAO WIEWS by their code
-							   CousinWiewsInstitutions.fillAfterImport(j.getId());
-							   // COUSIN: germplasm without PUID get INSTCODE:GENUS:ACCENUMB
-							   CousinPuid.fillAll();
-							   // COUSIN: the PDCI calculated again once no import is busy
-							   CousinPdci.request();
-						   }
+						   // COUSIN: the steps after an import: below, for every completed import (most are marked completed by
+						   // the importer itself, never seen running -> completed here)
 						   }
 					   }
 					   catch (Exception e)
@@ -115,7 +103,11 @@ public class DatasetImportJobCheckerTask implements Runnable
 					   }
 				   });
 
-			if (counter[0] > 0) {
+			// COUSIN: the steps after an import (counts included) for those not done yet: normally done as soon as the import
+			// ends (CousinPostImport.watch), here for a server restarted during one
+			boolean ran = CousinPostImport.runPending();
+
+			if (counter[0] > 0 && !ran) {
 				// Update the dataset counts
 				DatasetMeta procedure = new DatasetMeta();
 				procedure.execute(context.configuration());

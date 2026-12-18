@@ -26,7 +26,7 @@ public class ImportJobUploadResource extends ContextResource
 	@Consumes(MediaType.MULTIPART_FORM_DATA)
 	@Produces(MediaType.APPLICATION_JSON)
 	@Secured({UserType.DATA_CURATOR})
-	public List<AsyncExportResult> accept(@QueryParam("update") Boolean isUpdate, @QueryParam("dataOrientation") @DefaultValue("GENOTYPE_GERMPLASM_BY_MARKER") DataOrientation dataOrientation, @QueryParam("type") String type, @QueryParam("datasetId") Integer datasetId, @QueryParam("datasetStateId") Integer datasetStateId, @QueryParam("userGroupIds") List<Integer> userGroupIds, @FormDataParam("fileToUpload") InputStream fileIs, @FormDataParam("fileToUpload") FormDataContentDisposition fileDetails)
+	public List<AsyncExportResult> accept(@QueryParam("update") Boolean isUpdate, @QueryParam("dataOrientation") @DefaultValue("GENOTYPE_GERMPLASM_BY_MARKER") DataOrientation dataOrientation, @QueryParam("type") String type, @QueryParam("datasetId") Integer datasetId, @QueryParam("datasetStateId") Integer datasetStateId, @QueryParam("userGroupIds") List<Integer> userGroupIds, @FormDataParam("fileToUpload") InputStream fileIs, @FormDataParam("fileToUpload") FormDataContentDisposition fileDetails, @FormDataParam("cousinDataset") String cousinDataset)
 		throws IOException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -42,6 +42,20 @@ public class ImportJobUploadResource extends ContextResource
 			dataType = null;
 		}
 
+		// COUSIN: the GeoTIFFs have their own upload (CousinGeotiffResource), not the zip with a spreadsheet any more
+		if (dataType == DataImportJobsDatatype.geotiff)
+		{
+			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "GeoTIFFs are uploaded as .tif files on the data upload page.");
+			return null;
+		}
+
+		// COUSIN: the shapefiles too (CousinShapefileResource): checked and stored at once
+		if (dataType == DataImportJobsDatatype.shapefile)
+		{
+			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "Shapefiles are uploaded on the data upload page.");
+			return null;
+		}
+
 		try
 		{
 			String uuid = UUID.randomUUID().toString();
@@ -55,6 +69,45 @@ public class ImportJobUploadResource extends ContextResource
 			if (!FileUtils.isSubDirectory(asyncFolder, targetFile)) {
 				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode());
 				return null;
+			}
+
+			// COUSIN: the dataset given on the page (pedigree): checked and kept with the job, created by the import
+			Integer datasettypeId = CousinImportDatasetResource.datasettypeOf(type);
+			if (datasettypeId != null)
+			{
+				CousinDatasetUpload upload = CousinDatasetUpload.parse(cousinDataset);
+				if (upload == null)
+				{
+					resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "No dataset given: choose one or add a new one.");
+					return null;
+				}
+				upload.datasettypeId = datasettypeId;
+				upload.subject = Character.toUpperCase(type.charAt(0)) + type.substring(1);
+				upload.format = extension.equalsIgnoreCase("xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/octet-stream";
+				upload.admin = userDetails.isAtLeast(UserType.ADMIN);
+				upload.uploader = CousinImportDatasetResource.uploader(userDetails);
+				if (upload.datasetUrl != null && !upload.datasetUrl.matches("https?://\\S+"))
+					upload.datasetUrl = null;
+
+				try (java.sql.Connection conn = jhi.germinate.server.Database.getConnection())
+				{
+					List<String> problems = upload.problems(jhi.germinate.server.Database.getContext(conn));
+					if (!problems.isEmpty())
+					{
+						resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), String.join(" ", problems));
+						return null;
+					}
+				}
+				catch (java.sql.SQLException e)
+				{
+					e.printStackTrace();
+					resp.sendError(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
+					return null;
+				}
+
+				upload.write(asyncFolder);
+				// The state of the new dataset: its permissions once imported (CousinImportPermissions)
+				datasetStateId = upload.datasetId == null ? upload.dataset.datasetStateId : null;
 			}
 
 			Files.copy(fileIs, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);

@@ -8,7 +8,6 @@ import jhi.germinate.resource.enums.*;
 import jhi.germinate.server.*;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableMapoverlays;
 import jhi.germinate.server.resource.ContextResource;
-import jhi.germinate.server.resource.images.ImageResource;
 import jhi.germinate.server.util.*;
 import org.apache.commons.io.IOUtils;
 import org.jooq.DSLContext;
@@ -63,7 +62,12 @@ public class MapOverlayResource extends ContextResource
 			// Check they have access to the dataset (if present)
 			if (overlay.getDatasetId() != null)
 			{
-				List<Integer> ids = AuthorizationFilter.getDatasetIds(req, (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal(), null, true);
+				// COUSIN: the browser asks for an image without the login: the user is the one of the image token (else the
+				// images of private datasets and of those with a license were never shown)
+				AuthenticationFilter.UserDetails user = AuthenticationFilter.isValidImageToken(token) ? AuthenticationFilter.getDetailsFromImageToken(token) : null;
+				if (user == null)
+					user = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
+				List<Integer> ids = AuthorizationFilter.getDatasetIds(req, user, null, true);
 
 				if (!ids.contains(overlay.getDatasetId()))
 				{
@@ -72,8 +76,8 @@ public class MapOverlayResource extends ContextResource
 				}
 			}
 
-			File parent = new File(new File(PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL), "images"), ImageResource.ImageType.mapoverlay.name());
-			File image = new File(parent, overlay.getMapoverlayName());
+			// COUSIN: its file by its id (the name is the one of the uploaded GeoTIFF)
+			File image = CousinGeotiff.imageFile(overlay.getMapoverlayId(), overlay.getMapoverlayName());
 
 			if (!image.exists() || !image.isFile())
 				return Response.status(Response.Status.NOT_FOUND).build();

@@ -240,8 +240,8 @@ public class CousinGenesysImport
 				stats.put("germplasmIds", imported.stream().map(i -> i.get("germplasmId")).collect(Collectors.toList()));
 				context.execute("UPDATE data_import_jobs SET stats = ? WHERE uuid = ?", new com.google.gson.Gson().toJson(stats), jobUuid);
 				setStatus(context, jobUuid, DataImportJobsStatus.completed, true, new ImportResult[0], null);
-				// The PDCI calculated again once no import is busy (when it is enabled)
-				CousinPdci.request();
+				// The steps after an import (permissions, counts, PDCI...) at once
+				CousinPostImport.runPending();
 			}
 			catch (RefusedException e)
 			{

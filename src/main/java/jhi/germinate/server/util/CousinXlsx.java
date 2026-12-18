@@ -81,6 +81,39 @@ public class CousinXlsx
 		return sb.append("</sheetData></worksheet>").toString();
 	}
 
+	/** A sheet of data: its header (styled, frozen), the rows as text cells (kept as written when edited), columns as wide as their longest value (10 to 45) */
+	public static String dataSheet(String[] headers, List<String[]> rows, boolean selected)
+	{
+		StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+			+ "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+			+ "<sheetViews><sheetView" + (selected ? " tabSelected=\"1\"" : "") + " workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/><selection pane=\"bottomLeft\" activeCell=\"A2\" sqref=\"A2\"/></sheetView></sheetViews>"
+			+ "<sheetFormatPr defaultRowHeight=\"15\"/><cols>");
+		for (int i = 0; i < headers.length; i++)
+		{
+			int width = headers[i].length() + 3;
+			for (String[] row : rows)
+				width = Math.max(width, row[i] == null ? 0 : row[i].length() + 2);
+			sb.append("<col min=\"").append(i + 1).append("\" max=\"").append(i + 1).append("\" width=\"").append(Math.max(10, Math.min(45, width)))
+			  .append("\" customWidth=\"1\" style=\"").append(STYLE_TEXT).append("\"/>");
+		}
+		sb.append("</cols><sheetData><row r=\"1\" ht=\"22\" customHeight=\"1\">");
+		for (int i = 0; i < headers.length; i++)
+			cell(sb, i, 1, headers[i], STYLE_HEADER);
+		sb.append("</row>");
+		for (int r = 0; r < rows.size(); r++)
+		{
+			sb.append("<row r=\"").append(r + 2).append("\">");
+			String[] values = rows.get(r);
+			for (int i = 0; i < values.length; i++)
+			{
+				if (values[i] != null && !values[i].isEmpty())
+					cell(sb, i, r + 2, values[i], STYLE_TEXT);
+			}
+			sb.append("</row>");
+		}
+		return sb.append("</sheetData></worksheet>").toString();
+	}
+
 	/** A conditional format of a range: red or yellow when the formula is true */
 	public static String conditional(String range, int dxf, int priority, String formula)
 	{
@@ -201,6 +234,11 @@ public class CousinXlsx
 	private static void cell(StringBuilder sb, int column, int row, String value)
 	{
 		sb.append("<c r=\"").append(column(column)).append(row).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">").append(xml(value)).append("</t></is></c>");
+	}
+
+	private static void cell(StringBuilder sb, int column, int row, String value, int style)
+	{
+		sb.append("<c r=\"").append(column(column)).append(row).append("\" s=\"").append(style).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">").append(xml(value)).append("</t></is></c>");
 	}
 
 	private static void put(ZipOutputStream zip, String name, String content)

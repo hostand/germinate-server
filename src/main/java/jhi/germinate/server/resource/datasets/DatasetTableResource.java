@@ -105,7 +105,7 @@ public class DatasetTableResource extends BaseDatasetTableResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectJoinStep<Record> from = context.select()
+			SelectJoinStep<Record> from = context.select(CousinDataset.fields())
 												 .from(VIEW_TABLE_DATASETS);
 
 			if (!userDetails.isAtLeast(UserType.ADMIN))
@@ -115,7 +115,7 @@ public class DatasetTableResource extends BaseDatasetTableResource
 			}
 
 			ViewTableDatasets dataset = from.where(VIEW_TABLE_DATASETS.DATASET_ID.eq(datasetId))
-											.fetchAnyInto(ViewTableDatasets.class);
+											.fetchAnyInto(CousinDataset.class); // COUSIN: with the creator and the embargo
 
 			if (dataset == null)
 			{

@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
 import jhi.germinate.server.database.codegen.tables.pojos.ViewTableClimates;
 import jhi.germinate.server.database.pojo.TraitRestrictions;
+import jhi.germinate.server.util.CousinVariableEdit;
 import org.jooq.*;
 
 import java.util.*;
@@ -22,6 +23,11 @@ public class ViewTableClimatesWithRestrictions extends ViewTableClimates
 	@SerializedName("climateRestrictions")
 	private TraitRestrictions restrictions;
 
+	// What the user can do with it (data curators and administrators only, else not given), as ViewTableTraitsWithAccess
+	private String  editLocked;
+	private String  deleteLocked;
+	private Integer usedCount;
+
 	/**
 	 * The rows of a query of the climates (the columns of view_table_climates and climate_restrictions) as climates with
 	 * their constraints: the known columns mapped as usual, the constraints set from their column (jOOQ does not map a
@@ -38,6 +44,13 @@ public class ViewTableClimatesWithRestrictions extends ViewTableClimates
 			result.add(climate);
 		}
 		return result;
+	}
+
+	public void setAccess(CousinVariableEdit.Access access)
+	{
+		this.editLocked = access.editLock == null ? null : access.editLock.name();
+		this.deleteLocked = access.deleteLock == null ? null : access.deleteLock.name();
+		this.usedCount = access.valueCount + access.geotiffCount;
 	}
 
 	public TraitRestrictions getClimateRestrictions()
