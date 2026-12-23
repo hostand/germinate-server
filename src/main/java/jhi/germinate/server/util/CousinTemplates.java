@@ -12,6 +12,8 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.*;
 
+import static jhi.germinate.server.database.codegen.tables.Datasets.DATASETS;
+import static jhi.germinate.server.database.codegen.tables.Experiments.EXPERIMENTS;
 import static jhi.germinate.server.database.codegen.tables.Usergroupmembers.USERGROUPMEMBERS;
 
 /**
@@ -27,10 +29,14 @@ import static jhi.germinate.server.database.codegen.tables.Usergroupmembers.USER
  * dateof_phenotype_id; item id null + observationDateOf + virtual): "<name> Observation Date", "<short name>_OD", date,
  * in the Excel like any other; the date trait is created when the Excel is imported. Once the database has the real
  * one, it is shown in its place.</li>
+ * <li>A trials template has its germplasm list (V4.26.12.21.100): all germplasm (no ids kept), or the germplasm marked,
+ * of a germplasm group or of a trials or pedigree dataset as they were when the list was saved (their ids kept, the
+ * group or dataset and its name with them). Offered: the groups seen with members, the datasets the user can add to
+ * (CousinDatasetUpload.appendable) with germplasm.</li>
  * </ul>
- * Refused: 400 { error: NAME_REQUIRED | NAME_TOO_LONG | TYPE_INVALID | TYPE_CHANGE | STATE_INVALID | ITEM_NOT_FOUND |
+ * Refused: 400 { error: GERMPLASM_REQUIRED | GERMPLASM_SOURCE_INVALID | GERMPLASM_GROUP_NOT_FOUND | GERMPLASM_DATASET_NOT_FOUND | NAME_REQUIRED | NAME_TOO_LONG | TYPE_INVALID | TYPE_CHANGE | STATE_INVALID | ITEM_NOT_FOUND |
  * ITEMS_REQUIRED | ITEM_DUPLICATE | ITEM_NAME_DUPLICATE | OBSERVATION_DATE_ALONE | OBSERVATION_DATE_INVALID |
- * OBSERVATION_DATE_EXISTS | LOCATION_NOT_FOUND | LOCATION_NAME_REQUIRED | LOCATION_NAME_TOO_LONG |
+ * OBSERVATION_DATE_EXISTS | LOCATIONS_REQUIRED (climate) | LOCATION_NOT_FOUND | LOCATION_NAME_REQUIRED | LOCATION_NAME_TOO_LONG |
  * LOCATION_DUPLICATE | COUNTRY_NOT_FOUND | COORDINATES_INVALID | GROUP_NOT_FOUND, id }, 404, 409 { error: NOT_CREATOR |
  * NAME_EXISTS } (the name of a template never repeated, any case, whoever sees it)
  * (not 403: the page logs the user out on it). The jOOQ classes of the codegen jar don't know the tables, hence plain names.
@@ -56,6 +62,10 @@ public class CousinTemplates
 	public static final Field<Boolean>  T_LATITUDE    = DSL.field(DSL.name("templates", "has_latitude"), Boolean.class);
 	public static final Field<Boolean>  T_LONGITUDE   = DSL.field(DSL.name("templates", "has_longitude"), Boolean.class);
 	public static final Field<Boolean>  T_ELEVATION   = DSL.field(DSL.name("templates", "has_elevation"), Boolean.class);
+	// The germplasm list (V4.26.12.21.100): where it came from
+	public static final Field<String>   T_G_SOURCE      = DSL.field(DSL.name("templates", "germplasm_source"), String.class);
+	public static final Field<Integer>  T_G_SOURCE_ID   = DSL.field(DSL.name("templates", "germplasm_source_id"), Integer.class);
+	public static final Field<String>   T_G_SOURCE_NAME = DSL.field(DSL.name("templates", "germplasm_source_name"), String.class);
 	public static final Field<Integer>  T_CREATED_BY  = DSL.field(DSL.name("templates", "created_by"), Integer.class);
 	public static final Field<Timestamp> T_CREATED_ON = DSL.field(DSL.name("templates", "created_on"), Timestamp.class);
 	public static final Field<Timestamp> T_UPDATED_ON = DSL.field(DSL.name("templates", "updated_on"), Timestamp.class);
@@ -83,6 +93,15 @@ public class CousinTemplates
 	public static final Field<Integer>    L_POSITION  = DSL.field(DSL.name("templatelocations", "position"), Integer.class);
 	private static final int LOCATION_NAME_MAX = 255;
 
+	public static final Table<Record>  GERMPLASM      = DSL.table(DSL.name("templategermplasm"));
+	public static final Field<Integer> G_TEMPLATE     = DSL.field(DSL.name("templategermplasm", "template_id"), Integer.class);
+	public static final Field<Integer> G_GERMPLASM    = DSL.field(DSL.name("templategermplasm", "germinatebase_id"), Integer.class);
+	public static final String         SOURCE_ALL     = "all";
+	private static final List<String>  GERMPLASM_SOURCES = List.of(SOURCE_ALL, "marked", "group", "dataset");
+	private static final int           GERMPLASM_GROUP_TYPE = 3;
+	private static final int           PEDIGREE_TYPE  = 7;
+	private static final int           GENOTYPE_TYPE  = 1;
+
 	public static final Table<Record>  PERMISSIONS    = DSL.table(DSL.name("templatepermissions"));
 	public static final Field<Integer> P_TEMPLATE     = DSL.field(DSL.name("templatepermissions", "template_id"), Integer.class);
 	public static final Field<Integer> P_USER         = DSL.field(DSL.name("templatepermissions", "user_id"), Integer.class);
@@ -109,6 +128,17 @@ public class CousinTemplates
 		public List<LocationEntry> locations;
 		public List<Integer> userIds;
 		public List<Integer> groupIds;
+		/** Trials: the germplasm list (required) */
+		public GermplasmList germplasm;
+	}
+
+	/** A germplasm list: its source (all, marked, group, dataset), the group or dataset and its name, the germplasm (not for all) */
+	public static class GermplasmList
+	{
+		public String        source;
+		public Integer       sourceId;
+		public String        sourceName;
+		public List<Integer> ids;
 	}
 
 	public static class LocationEntry
@@ -258,6 +288,26 @@ public class CousinTemplates
 		{
 			t.put("userIds", tx.select(P_USER).from(PERMISSIONS).where(P_TEMPLATE.eq(id)).and(P_USER.isNotNull()).orderBy(P_USER).fetchInto(Integer.class));
 			t.put("groupIds", tx.select(P_GROUP).from(PERMISSIONS).where(P_TEMPLATE.eq(id)).and(P_GROUP.isNotNull()).orderBy(P_GROUP).fetchInto(Integer.class));
+		}
+		// Trials: the germplasm list (none: a template saved before the lists)
+		String source = r.get(T_G_SOURCE);
+		if (TRIALS.equals(t.get("datasetType")) && source != null)
+		{
+			Map<String, Object> g = new LinkedHashMap<>();
+			g.put("source", source);
+			g.put("sourceId", r.get(T_G_SOURCE_ID));
+			g.put("sourceName", r.get(T_G_SOURCE_NAME));
+			if (SOURCE_ALL.equals(source))
+			{
+				g.put("count", tx.fetchCount(DSL.table(DSL.name("germinatebase"))));
+			}
+			else
+			{
+				List<Integer> ids = tx.select(G_GERMPLASM).from(GERMPLASM).where(G_TEMPLATE.eq(id)).orderBy(G_GERMPLASM).fetchInto(Integer.class);
+				g.put("ids", ids);
+				g.put("count", ids.size());
+			}
+			t.put("germplasm", g);
 		}
 		return t;
 	}
@@ -565,6 +615,7 @@ public class CousinTemplates
 			tx.update(TEMPLATES).set(values).where(T_ID.eq(id)).execute();
 			tx.deleteFrom(ITEMS).where(I_TEMPLATE.eq(id)).execute();
 			tx.deleteFrom(LOCATIONS).where(L_TEMPLATE.eq(id)).execute();
+			tx.deleteFrom(GERMPLASM).where(G_TEMPLATE.eq(id)).execute();
 			tx.deleteFrom(PERMISSIONS).where(P_TEMPLATE.eq(id)).execute();
 			saveParts(tx, id, type, content);
 			return read(tx, user, id);
@@ -710,7 +761,9 @@ public class CousinTemplates
 			  .set(I_REQUIRED, Boolean.TRUE.equals(item.required))
 			  .execute();
 
-		saveLocations(tx, id, content);
+		saveLocations(tx, id, content, trials);
+		if (trials)
+			saveGermplasm(tx, id, content.germplasm);
 
 		Set<Integer> userIds = new LinkedHashSet<>(content.userIds == null ? List.of() : content.userIds);
 		userIds.remove(null);
@@ -730,13 +783,16 @@ public class CousinTemplates
 	}
 
 	/** The locations in their order: existing ones (found), named ones (a name, a known country, right coordinates); no name twice */
-	private static void saveLocations(DSLContext tx, Integer id, TemplateContent content)
+	private static void saveLocations(DSLContext tx, Integer id, TemplateContent content, boolean trials)
 	{
 		List<LocationEntry> entries = new ArrayList<>();
 		if (content.locations != null)
 			content.locations.stream().filter(Objects::nonNull).forEach(entries::add);
 		else if (content.locationIds != null)
 			content.locationIds.stream().filter(Objects::nonNull).forEach(l -> { LocationEntry e = new LocationEntry(); e.locationId = l; entries.add(e); });
+		// Climate: every DATA row needs a location of the LOCATION sheet, never a template without one
+		if (!trials && entries.isEmpty())
+			throw invalid("LOCATIONS_REQUIRED");
 
 		Field<Integer> locationId = DSL.field(DSL.name("locations", "id"), Integer.class);
 		Field<String> siteName = DSL.field(DSL.name("locations", "site_name"), String.class);
@@ -777,6 +833,222 @@ public class CousinTemplates
 				tx.insertInto(LOCATIONS).set(L_TEMPLATE, id).set(L_SITE_NAME, name).set(L_COUNTRY, e.countryId)
 				  .set(L_LATITUDE, e.latitude).set(L_LONGITUDE, e.longitude).set(L_ELEVATION, e.elevation).set(L_POSITION, position++).execute();
 		}
+	}
+
+	/** The germplasm list: required; all (no ids), or germplasm that exist (none: refused) */
+	private static void saveGermplasm(DSLContext tx, Integer id, GermplasmList list)
+	{
+		if (list == null || list.source == null || !GERMPLASM_SOURCES.contains(list.source))
+			throw invalid("GERMPLASM_REQUIRED");
+		boolean all = SOURCE_ALL.equals(list.source);
+		List<Integer> ids = all ? List.of() : existingGermplasm(tx, list.ids);
+		if (!all && ids.isEmpty())
+			throw invalid("GERMPLASM_REQUIRED");
+		boolean withSource = "group".equals(list.source) || "dataset".equals(list.source);
+		String name = trim(list.sourceName);
+		tx.update(TEMPLATES)
+		  .set(T_G_SOURCE, list.source)
+		  .set(T_G_SOURCE_ID, withSource ? list.sourceId : null)
+		  .set(T_G_SOURCE_NAME, !withSource || name == null ? null : name.substring(0, Math.min(name.length(), NAME_MAX)))
+		  .where(T_ID.eq(id))
+		  .execute();
+		for (int from = 0; from < ids.size(); from += 1000)
+		{
+			InsertValuesStep2<Record, Integer, Integer> insert = tx.insertInto(GERMPLASM, G_TEMPLATE, G_GERMPLASM);
+			for (Integer g : ids.subList(from, Math.min(from + 1000, ids.size())))
+				insert = insert.values(id, g);
+			insert.execute();
+		}
+	}
+
+	/** Those of these germplasm ids that exist, in order */
+	private static List<Integer> existingGermplasm(DSLContext tx, Collection<Integer> ids)
+	{
+		Set<Integer> wanted = new TreeSet<>();
+		if (ids != null)
+			ids.stream().filter(Objects::nonNull).forEach(wanted::add);
+		if (wanted.isEmpty())
+			return new ArrayList<>();
+		Field<Integer> base = DSL.field(DSL.name("germinatebase", "id"), Integer.class);
+		List<Integer> result = new ArrayList<>();
+		List<Integer> all = new ArrayList<>(wanted);
+		for (int from = 0; from < all.size(); from += 5000)
+			result.addAll(tx.select(base).from(DSL.table(DSL.name("germinatebase"))).where(base.in(all.subList(from, Math.min(from + 5000, all.size())))).orderBy(base).fetchInto(Integer.class));
+		return result;
+	}
+
+	/**
+	 * The germplasm of a list (as read gives it, or as germplasmList answers): [name, display name] by name, every germplasm
+	 * for all; null without a list (a template saved before the lists).
+	 */
+	@SuppressWarnings("unchecked")
+	public static List<String[]> germplasmNames(DSLContext tx, Map<String, Object> germplasm)
+	{
+		if (germplasm == null)
+			return null;
+		Field<Integer> id = DSL.field(DSL.name("germinatebase", "id"), Integer.class);
+		Field<String> name = DSL.field(DSL.name("germinatebase", "name"), String.class);
+		Field<String> display = DSL.field(DSL.name("germinatebase", "display_name"), String.class);
+		List<String[]> result = new ArrayList<>();
+		List<Integer> ids = (List<Integer>) germplasm.get("ids");
+		if (ids == null)
+		{
+			tx.select(name, display).from(DSL.table(DSL.name("germinatebase"))).where(name.isNotNull()).forEach(r -> result.add(new String[]{r.value1(), r.value2()}));
+		}
+		else
+		{
+			for (int from = 0; from < ids.size(); from += 5000)
+				tx.select(name, display).from(DSL.table(DSL.name("germinatebase"))).where(id.in(ids.subList(from, Math.min(from + 5000, ids.size())))).and(name.isNotNull())
+				  .forEach(r -> result.add(new String[]{r.value1(), r.value2()}));
+		}
+		result.sort((a, b) -> a[0].compareToIgnoreCase(b[0]));
+		return result;
+	}
+
+	/** The germplasm groups this user sees: administrators all, the others the public ones and their own */
+	private static Condition groupVisible(AuthenticationFilter.UserDetails user, Field<Boolean> visibility, Field<Integer> createdBy)
+	{
+		if (user != null && user.isAtLeast(UserType.ADMIN))
+			return DSL.trueCondition();
+		Condition result = visibility.eq(true);
+		return user == null || user.getId() == null ? result : result.or(createdBy.eq(user.getId()));
+	}
+
+	/** The germplasm of a dataset: trials, those of its plots; pedigree, those of its pedigrees (with their parents) and definitions */
+	private static Select<Record1<Integer>> datasetGermplasm(int type, int datasetId)
+	{
+		Field<Integer> dataset = DSL.field(DSL.name("dataset_id"), Integer.class);
+		Field<Integer> germplasm = DSL.field(DSL.name("germinatebase_id"), Integer.class);
+		if (type == PEDIGREE_TYPE)
+			return DSL.select(germplasm).from(DSL.table(DSL.name("pedigrees"))).where(dataset.eq(datasetId))
+					  .union(DSL.select(DSL.field(DSL.name("parent_id"), Integer.class)).from(DSL.table(DSL.name("pedigrees"))).where(dataset.eq(datasetId)))
+					  .union(DSL.select(germplasm).from(DSL.table(DSL.name("pedigreedefinitions"))).where(dataset.eq(datasetId)));
+		// Genotype: its germplasm members (datasetmembertype 2)
+		if (type == GENOTYPE_TYPE)
+			return DSL.selectDistinct(DSL.field(DSL.name("foreign_id"), Integer.class)).from(DSL.table(DSL.name("datasetmembers")))
+					  .where(dataset.eq(datasetId)).and(DSL.field(DSL.name("datasetmembertype_id"), Integer.class).eq(2));
+		return DSL.selectDistinct(germplasm).from(DSL.table(DSL.name("trialsetup"))).where(dataset.eq(datasetId));
+	}
+
+	/** The datasets a list may come from: the trials, pedigree and genotype ones this user can add to */
+	private static Condition listDatasets(AuthenticationFilter.UserDetails user)
+	{
+		boolean admin = user != null && user.isAtLeast(UserType.ADMIN);
+		Integer userId = user == null ? null : user.getId();
+		return CousinDatasetUpload.appendable(3, userId, admin).or(CousinDatasetUpload.appendable(PEDIGREE_TYPE, userId, admin)).or(CousinDatasetUpload.appendable(GENOTYPE_TYPE, userId, admin));
+	}
+
+	/**
+	 * Where a germplasm list may come from: { all (the number of germplasm), groups [{ id, name, count }] (those seen with
+	 * members), datasets [{ id, name, description, experimentName, datasetType (trials, pedigree), count }] (those the
+	 * user can add to with germplasm) }. The marked germplasm are the page's.
+	 */
+	public static Response germplasmSources(DSLContext context, AuthenticationFilter.UserDetails user)
+	{
+		return answer(context, tx -> {
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put(SOURCE_ALL, tx.fetchCount(DSL.table(DSL.name("germinatebase"))));
+
+			Field<Integer> gId = DSL.field(DSL.name("g", "id"), Integer.class);
+			Field<String> gName = DSL.field(DSL.name("g", "name"), String.class);
+			Field<Integer> members = DSL.field(DSL.selectCount().from(DSL.table(DSL.name("groupmembers")).as("m")).where(DSL.field(DSL.name("m", "group_id"), Integer.class).eq(gId))).as("members");
+			List<Map<String, Object>> groups = new ArrayList<>();
+			for (Record r : tx.select(gId, gName, members)
+							  .from(DSL.table(DSL.name("groups")).as("g"))
+							  .where(DSL.field(DSL.name("g", "grouptype_id"), Integer.class).eq(GERMPLASM_GROUP_TYPE))
+							  .and(groupVisible(user, DSL.field(DSL.name("g", "visibility"), Boolean.class), DSL.field(DSL.name("g", "created_by"), Integer.class)))
+							  .orderBy(gName, gId))
+			{
+				Integer count = r.get(members);
+				if (count == null || count == 0)
+					continue;
+				Map<String, Object> g = new LinkedHashMap<>();
+				g.put("id", r.get(gId));
+				g.put("name", r.get(gName));
+				g.put("count", count);
+				groups.add(g);
+			}
+			result.put("groups", groups);
+
+			List<Map<String, Object>> datasets = new ArrayList<>();
+			for (Record r : tx.select(DATASETS.ID, DATASETS.NAME, DATASETS.DESCRIPTION, DATASETS.DATASETTYPE_ID, EXPERIMENTS.EXPERIMENT_NAME)
+							  .from(DATASETS)
+							  .leftJoin(EXPERIMENTS).on(EXPERIMENTS.ID.eq(DATASETS.EXPERIMENT_ID))
+							  .where(listDatasets(user))
+							  .orderBy(DATASETS.NAME, DATASETS.ID))
+			{
+				int count = tx.fetchCount(datasetGermplasm(r.get(DATASETS.DATASETTYPE_ID), r.get(DATASETS.ID)));
+				if (count == 0)
+					continue;
+				Map<String, Object> d = new LinkedHashMap<>();
+				d.put("id", r.get(DATASETS.ID));
+				d.put("name", r.get(DATASETS.NAME));
+				d.put("description", r.get(DATASETS.DESCRIPTION));
+				d.put("experimentName", r.get(EXPERIMENTS.EXPERIMENT_NAME));
+				int type = r.get(DATASETS.DATASETTYPE_ID);
+				d.put("datasetType", type == PEDIGREE_TYPE ? "pedigree" : type == GENOTYPE_TYPE ? "genotype" : TRIALS);
+				d.put("count", count);
+				datasets.add(d);
+			}
+			result.put("datasets", datasets);
+			return result;
+		});
+	}
+
+	/**
+	 * A germplasm list as it is now (Save List, the preview): { source, sourceId, sourceName, ids (not for all), count }.
+	 * marked: the ids given that exist; group, dataset: one this user sees (refused otherwise).
+	 */
+	public static Response germplasmList(DSLContext context, AuthenticationFilter.UserDetails user, GermplasmList list)
+	{
+		return answer(context, tx -> {
+			if (list == null || list.source == null || !GERMPLASM_SOURCES.contains(list.source))
+				throw invalid("GERMPLASM_SOURCE_INVALID");
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put("source", list.source);
+			if (SOURCE_ALL.equals(list.source))
+			{
+				result.put("count", tx.fetchCount(DSL.table(DSL.name("germinatebase"))));
+				return result;
+			}
+			List<Integer> ids;
+			if ("group".equals(list.source))
+			{
+				Field<Integer> gId = DSL.field(DSL.name("g", "id"), Integer.class);
+				Field<String> gName = DSL.field(DSL.name("g", "name"), String.class);
+				Record g = list.sourceId == null ? null : tx.select(gId, gName)
+															.from(DSL.table(DSL.name("groups")).as("g"))
+															.where(gId.eq(list.sourceId))
+															.and(DSL.field(DSL.name("g", "grouptype_id"), Integer.class).eq(GERMPLASM_GROUP_TYPE))
+															.and(groupVisible(user, DSL.field(DSL.name("g", "visibility"), Boolean.class), DSL.field(DSL.name("g", "created_by"), Integer.class)))
+															.fetchOne();
+				if (g == null)
+					throw invalid("GERMPLASM_GROUP_NOT_FOUND", list.sourceId);
+				result.put("sourceId", g.get(gId));
+				result.put("sourceName", g.get(gName));
+				ids = existingGermplasm(tx, tx.select(DSL.field(DSL.name("foreign_id"), Integer.class)).from(DSL.table(DSL.name("groupmembers")))
+											   .where(DSL.field(DSL.name("group_id"), Integer.class).eq(list.sourceId)).fetchInto(Integer.class));
+			}
+			else if ("dataset".equals(list.source))
+			{
+				Record d = list.sourceId == null ? null : tx.select(DATASETS.ID, DATASETS.NAME, DATASETS.DATASETTYPE_ID).from(DATASETS)
+															.where(DATASETS.ID.eq(list.sourceId)).and(listDatasets(user)).fetchOne();
+				if (d == null)
+					throw invalid("GERMPLASM_DATASET_NOT_FOUND", list.sourceId);
+				result.put("sourceId", d.get(DATASETS.ID));
+				result.put("sourceName", d.get(DATASETS.NAME));
+				ids = existingGermplasm(tx, tx.fetch(datasetGermplasm(d.get(DATASETS.DATASETTYPE_ID), d.get(DATASETS.ID))).getValues(0, Integer.class));
+			}
+			else
+			{
+				ids = existingGermplasm(tx, list.ids);
+			}
+			if (ids.isEmpty())
+				throw invalid("GERMPLASM_REQUIRED");
+			result.put("ids", ids);
+			result.put("count", ids.size());
+			return result;
+		});
 	}
 
 	public static String typeName(Integer type)

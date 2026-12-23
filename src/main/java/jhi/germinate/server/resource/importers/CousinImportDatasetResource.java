@@ -38,6 +38,8 @@ public class CousinImportDatasetResource extends ContextResource
 		{
 			case "pedigree" -> 7;
 			case "trial" -> 3;
+			case "climate" -> 5;
+			case "genotype" -> 1;
 			default -> null;
 		};
 	}
@@ -121,6 +123,19 @@ public class CousinImportDatasetResource extends ContextResource
 				   });
 		}
 
+		// Genotype: the marker types there are (the type of the new markers of an Excel or text file)
+		List<String> markerTypes = null;
+		if (datasettypeId == 1)
+		{
+			try (Connection conn = Database.getConnection())
+			{
+				markerTypes = Database.getContext(conn).selectDistinct(jhi.germinate.server.database.codegen.tables.Markertypes.MARKERTYPES.DESCRIPTION)
+									  .from(jhi.germinate.server.database.codegen.tables.Markertypes.MARKERTYPES)
+									  .orderBy(jhi.germinate.server.database.codegen.tables.Markertypes.MARKERTYPES.DESCRIPTION)
+									  .fetch(jhi.germinate.server.database.codegen.tables.Markertypes.MARKERTYPES.DESCRIPTION);
+			}
+		}
+
 		CousinDatasetUpload.Uploader me = uploader(userDetails);
 		Map<String, Object> uploader = new LinkedHashMap<>();
 		uploader.put("fullName", me.fullName);
@@ -156,6 +171,8 @@ public class CousinImportDatasetResource extends ContextResource
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("datasets", datasets);
 		result.put("uploader", uploader);
+		if (markerTypes != null)
+			result.put("markerTypes", markerTypes);
 		return result;
 	}
 

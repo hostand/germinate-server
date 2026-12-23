@@ -79,7 +79,11 @@ public class CousinPostImport
 			{
 				try
 				{
-					org.jooq.Record j = context.fetchOne("SELECT `user_id`, `datasetstate_id` FROM `data_import_jobs` WHERE `id` = ?", id);
+					org.jooq.Record j = context.fetchOne("SELECT `user_id`, `datasetstate_id`, `datatype` FROM `data_import_jobs` WHERE `id` = ?", id);
+					// Genotype: the importers of Germinate always end their dataset public; the state chosen given back (before the
+					// permissions, which go by it)
+					if ("genotype".equals(j.get("datatype", String.class)) && j.get("datasetstate_id") != null)
+						context.execute("UPDATE `datasets` SET `dataset_state_id` = ? WHERE `datasettype_id` = 1 AND `id` > (SELECT `cousin_dataset_id_before` FROM `data_import_jobs` WHERE `id` = ?)", j.get("datasetstate_id", Integer.class), id);
 					// Its user and its groups get the permission on its datasets when they are not public
 					CousinImportPermissions.grant(context, id, j.get("user_id", Integer.class), j.get("datasetstate_id", Integer.class));
 					// The institutions of the import completed from FAO WIEWS by their code

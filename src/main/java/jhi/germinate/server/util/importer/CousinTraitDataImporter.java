@@ -19,7 +19,9 @@ import static jhi.germinate.server.database.codegen.tables.Datasets.DATASETS;
  * experiment, license and collaborators. Created once the file is checked, then given to the import of Germinate in
  * place of the one of the METADATA sheet: the templates of COUSIN have none, a file of the Germinate template may still
  * have it (the page prefills the dataset and collaborators from it) and is then not used for the dataset. The
- * locations of the file are linked to the dataset (Germinate does it only for a dataset it creates).
+ * locations of the file are linked to the dataset (Germinate does it only for a dataset it creates). A file of the legacy
+ * template confirmed on the page (upload.legacy): imported as Germinate does (the dataset of its METADATA sheet, the state
+ * of the page), a dataset it creates then named "<Title> (Legacy)" (CousinDatasetUpload.legacyName).
  */
 public class CousinTraitDataImporter extends TraitDataImporter
 {
@@ -52,6 +54,8 @@ public class CousinTraitDataImporter extends TraitDataImporter
 			addImportResult(ImportStatus.GENERIC_MISSING_REQUIRED_VALUE, -1, "No dataset given: choose one or add a new one on the upload page.");
 			return false;
 		}
+		if (upload.legacy)
+			return true;
 		try (Connection conn = Database.getConnection())
 		{
 			boolean ok = true;
@@ -75,6 +79,12 @@ public class CousinTraitDataImporter extends TraitDataImporter
 		// Checked again: the import may run in another process than the check
 		if (!checkUpload())
 			return;
+
+		if (upload.legacy)
+		{
+			importLegacy(wb);
+			return;
+		}
 
 		try (Connection conn = Database.getConnection())
 		{
@@ -100,6 +110,37 @@ public class CousinTraitDataImporter extends TraitDataImporter
 				if (!context.fetchExists(DATASETLOCATIONS, DATASETLOCATIONS.DATASET_ID.eq(dataset.getId()).and(DATASETLOCATIONS.LOCATION_ID.eq(locationId))))
 					context.insertInto(DATASETLOCATIONS, DATASETLOCATIONS.DATASET_ID, DATASETLOCATIONS.LOCATION_ID).values(dataset.getId(), locationId).execute();
 			}
+		}
+		catch (SQLException e)
+		{
+			addImportResult(ImportStatus.GENERIC_IO_ERROR, -1, e.getMessage());
+		}
+	}
+
+	/** The import of Germinate as it is; the dataset it created (not one it found) named "<Title> (Legacy)" */
+	private void importLegacy(ReadableWorkbook wb)
+	{
+		Integer lastId;
+		try (Connection conn = Database.getConnection())
+		{
+			lastId = Database.getContext(conn).select(DSL.max(DATASETS.ID)).from(DATASETS).fetchOne(0, Integer.class);
+		}
+		catch (SQLException e)
+		{
+			addImportResult(ImportStatus.GENERIC_IO_ERROR, -1, e.getMessage());
+			return;
+		}
+
+		super.importFile(wb);
+
+		if (dataset == null || (lastId != null && dataset.getId() <= lastId))
+			return;
+		try (Connection conn = Database.getConnection())
+		{
+			DSLContext context = Database.getContext(conn);
+			String name = CousinDatasetUpload.legacyName(context, dataset.getName());
+			context.update(DATASETS).set(DATASETS.NAME, name).where(DATASETS.ID.eq(dataset.getId())).execute();
+			dataset.setName(name);
 		}
 		catch (SQLException e)
 		{

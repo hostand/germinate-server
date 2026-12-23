@@ -91,6 +91,13 @@ public enum ServerProperty
 	GENESYS_API_TOKEN("genesys.api.token", null, false),
 	// COUSIN: the GDAL integration (Settings > Advanced > Integrations): the service converting the GeoTIFFs, its address and token
 	GDAL_ENABLED("gdal.enabled", "false", false),
+	// COUSIN: the place of a point of a map from Nominatim (OpenStreetMap), Settings > Advanced > Plugins: on/off
+	NOMINATIM_ENABLED("nominatim.enabled", "false", false),
+	// COUSIN: why Nominatim was switched off by itself ("date|kind|detail", see CousinExternalService), none when on
+	NOMINATIM_FAILURE("nominatim.failure", null, false),
+	// COUSIN: the elevation of a point of a map from Open-Meteo, Settings > Advanced > Plugins: on/off, why it was switched off
+	OPEN_METEO_ELEVATION_ENABLED("openmeteo.elevation.enabled", "false", false),
+	OPEN_METEO_ELEVATION_FAILURE("openmeteo.elevation.failure", null, false),
 	GDAL_URL("gdal.url", null, false),
 	GDAL_TOKEN("gdal.token", null, false),
 	// COUSIN: the largest GeoTIFF taken, in GB (none: no limit)

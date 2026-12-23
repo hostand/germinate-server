@@ -5,7 +5,6 @@ import org.dhatim.fastexcel.*;
 
 import java.io.*;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -17,10 +16,11 @@ import java.util.*;
  * DATA (Line/Phenotype first, Rep second, the other fixed columns, then the traits by their name in the order of the
  * template), ATTRIBUTES, LOCATION (the locations of the template), TYPES; no METADATA nor COLLABORATORS (the dataset and
  * its collaborators are given on the upload page, CousinTraitDataImporter);</li>
- * <li>climate: METADATA, ENVIRONMENTAL VARIABLES, DATA (Location/Climate, Date, then the climates), ATTRIBUTES,
- * COLLABORATORS, LOCATION, TYPES.</li>
+ * <li>climate: ENVIRONMENTAL VARIABLES, DATA (Location/Climate, Date, then the climates), ATTRIBUTES, LOCATION, TYPES; no
+ * METADATA nor COLLABORATORS either (CousinClimateDataImporter).</li>
  * </ul>
- * Both: TEMPLATE, hidden (the template id and name, the DATA columns as downloaded).
+ * Both: TEMPLATE, hidden (the template id and name, the DATA columns as downloaded). Trials with a germplasm list:
+ * GERMPLASM, hidden (its names); Line/Phenotype only takes one of them (a list), red when another is pasted.
  * In DATA: numbers only in numeric columns (within the limits of the trait), dates as text YYYY-MM-DD (Excel would store
  * a date as its serial number), the categories in a list (a hidden sheet), the locations of LOCATION in a list; a
  * required column (and Rep, and the date of climates) red where a row has data and the cell is empty, with a comment on
@@ -43,8 +43,6 @@ public class CousinTemplateExcel
 	private static final List<String> CLIMATE_HEADERS = List.of("Name", "Short Name", "Description", "Data Type", "Unit Name", "Unit Abbreviation", "Unit Descriptions", "Trait categories (comma separated)", "Min (only for numeric climates)", "Max (only for numeric climates)");
 	private static final List<String> LOCATION_HEADERS = List.of("Name", "Short name", "Country", "Elevation", "Latitude", "Longitude");
 
-	private static JsonObject fixedSheets;
-
 	@SuppressWarnings("unchecked")
 	public static void write(Map<String, Object> template, OutputStream out)
 		throws IOException
@@ -52,21 +50,28 @@ public class CousinTemplateExcel
 		boolean trials = CousinTemplates.TRIALS.equals(template.get("datasetType"));
 		List<Map<String, Object>> items = (List<Map<String, Object>>) template.get("items");
 		List<Map<String, Object>> locations = (List<Map<String, Object>>) template.get("locations");
-		JsonObject fixed = fixedSheets().getAsJsonObject(trials ? "trials" : "climate");
+		List<String[]> germplasmNames = (List<String[]>) template.get("germplasmNames");
 
 		Workbook wb = new Workbook(out, "Germinate", "1.0");
-		// Trials: the dataset and its collaborators are given on the upload page, no METADATA nor COLLABORATORS
-		if (!trials)
-			rows(wb.newWorksheet("METADATA"), fixed.getAsJsonArray("METADATA"));
+		// The dataset and its collaborators are given on the upload page: no METADATA nor COLLABORATORS
 		Worksheet variables = wb.newWorksheet(trials ? "PHENOTYPES" : "ENVIRONMENTAL VARIABLES");
 		Worksheet data = wb.newWorksheet("DATA");
 		head(wb.newWorksheet("ATTRIBUTES"), List.of("Attribute", "Type", "Value"));
-		if (!trials)
-			rows(wb.newWorksheet("COLLABORATORS"), fixed.getAsJsonArray("COLLABORATORS"));
 		Worksheet location = wb.newWorksheet("LOCATION");
 		Worksheet types = wb.newWorksheet("TYPES");
 		Worksheet lists = wb.newWorksheet("LISTS");
 		lists.setVisibilityState(VisibilityState.HIDDEN);
+		// The germplasm of the list of the template (none: a template saved before the lists, any germplasm)
+		Range germplasmList = null;
+		if (trials && germplasmNames != null && !germplasmNames.isEmpty())
+		{
+			Worksheet germplasm = wb.newWorksheet("GERMPLASM");
+			germplasm.setVisibilityState(VisibilityState.HIDDEN);
+			germplasm.value(0, 0, "Germplasm");
+			for (int g = 0; g < germplasmNames.size(); g++)
+				germplasm.value(g + 1, 0, germplasmNames.get(g)[0]);
+			germplasmList = germplasm.range(1, 0, germplasmNames.size(), 0);
+		}
 
 		// The variables as they are in the database
 		head(variables, trials ? TRAIT_HEADERS : CLIMATE_HEADERS);
@@ -93,7 +98,9 @@ public class CousinTemplateExcel
 			}
 			r++;
 		}
-		widths(variables, trials ? TRAIT_HEADERS.size() : CLIMATE_HEADERS.size(), 22);
+		int variableColumns = trials ? TRAIT_HEADERS.size() : CLIMATE_HEADERS.size();
+		widths(variables, variableColumns, 22);
+		lockDataTypes(variables, variableColumns, r - 1);
 
 		// The locations of the template
 		head(location, LOCATION_HEADERS);
@@ -165,6 +172,16 @@ public class CousinTemplateExcel
 			String name = headers.get(c);
 			switch (name)
 			{
+				case "Line/Phenotype":
+					if (germplasmList != null)
+					{
+						data.range(1, c, ROWS, c).validateWithList(germplasmList).allowBlank(true).errorStyle(DataValidationErrorStyle.STOP).showErrorMessage(true).errorTitle(TITLE).error("A germplasm of the list of the template.");
+						// Pasted values pass the list by: red when not one of it
+						data.range(1, c, ROWS, c).style().fillColor(RED_FILL).fontColor(RED_TEXT)
+							.set(new ConditionalFormattingExpressionRule("AND(LEN(" + column(c) + "2)>0,COUNTIF(GERMPLASM!$A$2:$A$" + (germplasmNames.size() + 1) + "," + column(c) + "2)=0)", true));
+						data.comment(0, c, "One of the germplasm of the list of the template.");
+					}
+					break;
 				case "Rep":
 					required(data, c, "Required: fill in the rep of every row.");
 					break;
@@ -176,6 +193,11 @@ public class CousinTemplateExcel
 				case "Longitude":
 				case "Elevation":
 					check(data, c, "ISNUMBER(%1$s)", name, "A number.");
+					break;
+				// Kept for the importer (a column it requires), always empty: hidden, any value refused
+				case "Treatment":
+					data.hideColumn(c);
+					check(data, c, "LEN(%1$s)=0", name, "Leave empty.");
 					break;
 				case "Block":
 					check(data, c, "NOT(LEN(%1$s)>10)", name, "At most 10 characters.");
@@ -216,8 +238,24 @@ public class CousinTemplateExcel
 				required(data, c, "Required: fill in a value in every row.");
 		}
 
-		wb.setActiveTab(2);
+		// Opened on the DATA sheet (the second one)
+		wb.setActiveTab(1);
 		wb.finish();
+	}
+
+	/** The Data Type column (D) of the variables sheet locked, to be seen only (they are those of the database): the sheet
+	 * protected with a password nobody gets, every other column (rows written and empty ones) left editable */
+	private static void lockDataTypes(Worksheet variables, int columns, int lastRow)
+	{
+		for (int c = 0; c < columns; c++)
+		{
+			if (c == 3)
+				continue;
+			variables.style(c).protectionOption(ProtectionOption.LOCKED, false).set();
+			if (lastRow >= 1)
+				variables.range(1, c, lastRow, c).style().protectionOption(ProtectionOption.LOCKED, false).set();
+		}
+		variables.protect(UUID.randomUUID().toString());
 	}
 
 	private static boolean on(Map<String, Object> template, String flag)
@@ -275,22 +313,6 @@ public class CousinTemplateExcel
 		}
 	}
 
-	private static void rows(Worksheet ws, JsonArray rows)
-	{
-		for (int r = 0; r < rows.size(); r++)
-		{
-			JsonArray row = rows.get(r).getAsJsonArray();
-			for (int c = 0; c < row.size(); c++)
-			{
-				if (!row.get(c).isJsonNull())
-					ws.value(r, c, row.get(c).getAsString());
-				if (r == 0)
-					ws.style(r, c).bold().set();
-			}
-		}
-		widths(ws, rows.size() == 0 ? 0 : rows.get(0).getAsJsonArray().size(), 30);
-	}
-
 	private static void widths(Worksheet ws, int count, double width)
 	{
 		for (int c = 0; c < count; c++)
@@ -334,20 +356,5 @@ public class CousinTemplateExcel
 		for (int i = index + 1; i > 0; i = (i - 1) / 26)
 			result.insert(0, (char) ('A' + (i - 1) % 26));
 		return result.toString();
-	}
-
-	private static synchronized JsonObject fixedSheets()
-		throws IOException
-	{
-		if (fixedSheets == null)
-		{
-			try (InputStream in = CousinTemplateExcel.class.getResourceAsStream("/jhi/germinate/server/util/cousin-template-sheets.json"))
-			{
-				if (in == null)
-					throw new IOException("cousin-template-sheets.json not found");
-				fixedSheets = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		}
-		return fixedSheets;
 	}
 }

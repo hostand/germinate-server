@@ -28,6 +28,8 @@ import static jhi.germinate.server.database.codegen.tables.Usergroups.USERGROUPS
  * <li>GET template/{id}: with its items, locations and, for who can change it, permissions;</li>
  * <li>PUT template/{id}: all of it again (the type never changes); DELETE template/{id}: its creator and administrators;</li>
  * <li>GET template/{id}/file: its Excel (CousinTemplateExcel);</li>
+ * <li>GET template/germplasm-sources: where a germplasm list may come from (all, groups, datasets with their counts);</li>
+ * <li>POST template/germplasm-list: a germplasm list as it is now ({ source, sourceId, ids }: the ids of the marked germplasm);</li>
  * <li>GET template/locations: the locations of the trials and climate datasets this user sees (to pick for a template);</li>
  * <li>GET template/recipients: the data curators (id, username, full name, role, institution; no email) and user groups with a data curator (name, description,
  * created on, members) a private template may be given to (the lists of users and groups are for administrators only).</li>
@@ -59,6 +61,31 @@ public class CousinTemplateResource extends ContextResource
 		try (Connection conn = Database.getConnection())
 		{
 			return CousinTemplates.variables(Database.getContext(conn), datasetType, search, datatype, page, limit, id);
+		}
+	}
+
+	@GET
+	@Path("/germplasm-sources")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response getGermplasmSources()
+		throws SQLException
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			return CousinTemplates.germplasmSources(Database.getContext(conn), user());
+		}
+	}
+
+	@POST
+	@Path("/germplasm-list")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response postGermplasmList(CousinTemplates.GermplasmList list)
+		throws SQLException
+	{
+		try (Connection conn = Database.getConnection())
+		{
+			return CousinTemplates.germplasmList(Database.getContext(conn), user(), list);
 		}
 	}
 
@@ -174,6 +201,7 @@ public class CousinTemplateResource extends ContextResource
 
 	/** Written before it is sent: an error still gives a status, not a broken file */
 	@GET
+	@SuppressWarnings("unchecked")
 	@Path("/{templateId:\\d+}/file")
 	@Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	public Response getTemplateFile(@PathParam("templateId") Integer templateId)
@@ -187,6 +215,8 @@ public class CousinTemplateResource extends ContextResource
 			if (found.getStatus() != Response.Status.OK.getStatusCode())
 				return found;
 			template = CousinTemplates.read(context, user(), templateId);
+			// The germplasm of its list: the choices of Line/Phenotype
+			template.put("germplasmNames", CousinTemplates.germplasmNames(context, (Map<String, Object>) template.get("germplasm")));
 		}
 
 		ByteArrayOutputStream out = new ByteArrayOutputStream();

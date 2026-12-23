@@ -60,6 +60,11 @@ public class CousinDatasetUpload
 	public List<Collaborator> collaborators = new ArrayList<>();
 	/** The address of the page of a dataset, "{id}" where its id goes */
 	public String             datasetUrl;
+	/** Trials: a file of the legacy template, confirmed on the page: imported as Germinate does (dataset of its METADATA
+	 * sheet, the state of the page), the dataset then named "<Title> (Legacy)" (see legacyName) */
+	public boolean            legacy;
+	/** Genotype (an Excel or flat text file): the type of its new markers (SNP, DArT...), see CousinGenotypeUpload */
+	public String             markerType;
 
 	// --- Added by the server ---
 	public Uploader uploader;
@@ -187,6 +192,17 @@ public class CousinDatasetUpload
 															.where(DSL.field(DSL.name("ugm", "user_id")).eq(userId))))));
 
 		return condition.and(DATASETS.CREATED_BY.eq(userId).or(CousinDatasetEmbargo.stateInForce().eq(STATE_PRIVATE).and(permission)));
+	}
+
+	/** The name of a dataset of a legacy file: "<title> (Legacy)", the next ones "<title> 1 (Legacy)", "<title> 2 (Legacy)"... the first
+	 * not taken (case ignored, any type) */
+	public static String legacyName(DSLContext context, String title)
+	{
+		String base = StringUtils.isEmpty(title) ? "Dataset" : title.trim();
+		String name = base + " (Legacy)";
+		for (int i = 1; nameExists(context, name); i++)
+			name = base + " " + i + " (Legacy)";
+		return name;
 	}
 
 	/** A dataset with this name (case ignored), of any type */

@@ -15,7 +15,11 @@ import java.util.concurrent.Callable;
 				CousinImageImporterCommand.class,
 				CousinGroupImporterCommand.class,
 				CousinPedigreeImporterCommand.class,
-				CousinTrialImporterCommand.class
+				CousinTrialImporterCommand.class,
+				CousinVcfImporterCommand.class,
+				CousinGenotypeExcelImporterCommand.class,
+				CousinGenotypeFlatImporterCommand.class,
+				CousinGenotypeHapmapImporterCommand.class
 		},
 		mixinStandardHelpOptions = true
 )

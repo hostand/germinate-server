@@ -89,6 +89,25 @@ public class ImportJobUploadResource extends ContextResource
 				if (upload.datasetUrl != null && !upload.datasetUrl.matches("https?://\\S+"))
 					upload.datasetUrl = null;
 
+				// Genotype: a new dataset only (one genotype file per dataset)
+				if (datasettypeId == 1 && !upload.legacy && upload.datasetId != null)
+				{
+					resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), "Genotypes go into a new dataset only.");
+					return null;
+				}
+
+				// Trials, climate and genotype (Excel), a file of the legacy template (confirmed on the page): as Germinate imports it, with the state of the page
+				if (upload.legacy && (datasettypeId == 3 || datasettypeId == 5 || (datasettypeId == 1 && "xlsx".equalsIgnoreCase(extension))))
+				{
+					upload.datasetId = null;
+					upload.dataset = null;
+					upload.collaborators = new java.util.ArrayList<>();
+					if (datasetStateId == null || datasetStateId < CousinDatasetUpload.STATE_PUBLIC || datasetStateId > CousinDatasetUpload.STATE_HIDDEN)
+						datasetStateId = CousinDatasetUpload.STATE_PUBLIC;
+					upload.write(asyncFolder);
+				}
+				else
+				{
 				try (java.sql.Connection conn = jhi.germinate.server.Database.getConnection())
 				{
 					List<String> problems = upload.problems(jhi.germinate.server.Database.getContext(conn));
@@ -108,6 +127,7 @@ public class ImportJobUploadResource extends ContextResource
 				upload.write(asyncFolder);
 				// The state of the new dataset: its permissions once imported (CousinImportPermissions)
 				datasetStateId = upload.datasetId == null ? upload.dataset.datasetStateId : null;
+				}
 			}
 
 			Files.copy(fileIs, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);

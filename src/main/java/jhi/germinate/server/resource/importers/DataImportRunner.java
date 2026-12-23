@@ -63,14 +63,15 @@ public class DataImportRunner
 			record.store();
 
 			String originalFileName = record.getOriginalFilename();
-			String extension = originalFileName.substring(originalFileName.lastIndexOf(".") + 1);
+			String extension = importExtension(originalFileName);
 
 			File asyncFolder = ResourceUtils.getFromExternal(null, uuid, "async");
 
 			String[] importerArgs = getImporterClassArgs(record.getDatatype(), extension);
 			List<String> args = getArgs(importerArgs, record.getId());
 
-			if (record.getJobConfig().getDataOrientation() != null && record.getDatatype() == DataImportJobsDatatype.genotype)
+			// COUSIN: the orientation only for an Excel genotype file (the other importers refuse the option)
+			if (record.getJobConfig().getDataOrientation() != null && record.getDatatype() == DataImportJobsDatatype.genotype && "xlsx".equals(extension))
 			{
 				args.add("-go");
 				args.add(record.getJobConfig().getDataOrientation().name());
@@ -126,7 +127,7 @@ public class DataImportRunner
 		{
 			DSLContext context = Database.getContext(conn);
 
-			String extension = originalFileName.substring(originalFileName.lastIndexOf(".") + 1);
+			String extension = importExtension(originalFileName);
 
 			ImportJobDetails details = new ImportJobDetails()
 					.setBaseFolder(PropertyWatcher.get(ServerProperty.DATA_DIRECTORY_EXTERNAL))
@@ -159,7 +160,8 @@ public class DataImportRunner
 			String[] importerArgs = getImporterClassArgs(dataType, extension);
 			List<String> args = getArgs(importerArgs, dbJob.getId());
 
-			if (orientation != null && dataType == DataImportJobsDatatype.genotype)
+			// COUSIN: the orientation only for an Excel genotype file (the other importers refuse the option)
+			if (orientation != null && dataType == DataImportJobsDatatype.genotype && "xlsx".equals(extension))
 			{
 				args.add("-go");
 				args.add(orientation.name());
@@ -185,6 +187,21 @@ public class DataImportRunner
 		}
 	}
 
+	/**
+	 * COUSIN: the extension that chooses the importer, in lower case; a HapMap file named .hmp.txt (its usual name) is
+	 * "hapmap", not a flat text file; a .vcf.gz is "vcf"
+	 */
+	public static String importExtension(String originalFileName)
+	{
+		String name = originalFileName == null ? "" : originalFileName.toLowerCase(java.util.Locale.ROOT);
+		if (name.endsWith(".hmp.txt"))
+			return "hapmap";
+		// A gzipped VCF
+		if (name.endsWith(".vcf.gz"))
+			return "vcf";
+		return name.substring(name.lastIndexOf(".") + 1);
+	}
+
 	public static String[] getImporterClassArgs(DataImportJobsDatatype dataType, String extension)
 			throws GerminateException
 	{
@@ -196,12 +213,18 @@ public class DataImportRunner
 				// COUSIN: the dataset given on the page (CousinTraitDataImporter)
 				return CousinTrialImporterCommand.CMD_ARGS;
 			case genotype:
+				// COUSIN: every genotype file into the new dataset given on the page (CousinGenotypeUpload)
 				if (Objects.equals(extension, "xlsx"))
-					return ExcelGenotypeImporterCommand.CMD_ARGS;
+					return CousinGenotypeExcelImporterCommand.CMD_ARGS;
 				else if (Objects.equals(extension, "txt"))
-					return FlatFileGenotypeImporterCommand.CMD_ARGS;
+					return CousinGenotypeFlatImporterCommand.CMD_ARGS;
 				else if (Objects.equals(extension, "hapmap"))
-					return HapmapGenotypeImporterCommand.CMD_ARGS;
+					return CousinGenotypeHapmapImporterCommand.CMD_ARGS;
+				// COUSIN: a VCF file, read as the genotype templates are (CousinVcfGenotypeImporter)
+				else if ("vcf".equals(extension))
+					return CousinVcfImporterCommand.CMD_ARGS;
+				// COUSIN: any other file refused (it would otherwise fall into the pedigree import below)
+				throw new GerminateException(Response.Status.BAD_REQUEST);
 			case pedigree:
 				// COUSIN: the dataset given on the page, the template of COUSIN (PARENTS, STRINGS) and that of Germinate
 				return CousinPedigreeImporterCommand.CMD_ARGS;

@@ -53,4 +53,8 @@ public class ClientConfiguration
 	private Boolean            geotiffEnabled;
 	// COUSIN: the largest GeoTIFF taken, in GB (null: no limit)
 	private Double             geotiffMaxFileSize;
+	// COUSIN: the place of a point of a map (Nominatim) on
+	private Boolean            nominatimEnabled;
+	// COUSIN: the elevation of a point of a map (Open-Meteo) on
+	private Boolean            openMeteoElevationEnabled;
 }

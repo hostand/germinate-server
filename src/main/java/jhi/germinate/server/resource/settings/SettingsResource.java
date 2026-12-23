@@ -71,6 +71,8 @@ public class SettingsResource
 					.setGenesysUrl(PropertyWatcher.get(ServerProperty.GENESYS_URL))
 					.setGeotiffEnabled(CousinGdal.isEnabled())
 					.setGeotiffMaxFileSize(CousinGdal.maxFileSize())
+					.setNominatimEnabled(PropertyWatcher.getBoolean(ServerProperty.NOMINATIM_ENABLED))
+					.setOpenMeteoElevationEnabled(PropertyWatcher.getBoolean(ServerProperty.OPEN_METEO_ELEVATION_ENABLED))
 					.setHiddenColumns(new HiddenColumns()
 							.setGermplasm(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM, String.class))
 							.setGermplasmAttributes(PropertyWatcher.getPropertyList(ServerProperty.HIDDEN_COLUMNS_GERMPLASM_ATTRIBUTES, String.class))
@@ -143,6 +145,12 @@ public class SettingsResource
 				.setDatabaseBackupMaxSizeGB(PropertyWatcher.getDouble(ServerProperty.DATABASE_BACKUP_MAX_SIZE))
 				.setHiddenPagesAutodiscover(PropertyWatcher.getBoolean(ServerProperty.HIDDEN_PAGES_AUTODISCOVER));
 
+		// COUSIN: the place of a point of a map (Nominatim)
+		result.setNominatimEnabled(PropertyWatcher.getBoolean(ServerProperty.NOMINATIM_ENABLED));
+		result.setNominatimFailure(CousinExternalService.failure(ServerProperty.NOMINATIM_ENABLED, ServerProperty.NOMINATIM_FAILURE));
+		// COUSIN: the elevation of a point of a map (Open-Meteo)
+		result.setOpenMeteoElevationEnabled(PropertyWatcher.getBoolean(ServerProperty.OPEN_METEO_ELEVATION_ENABLED));
+		result.setOpenMeteoElevationFailure(CousinExternalService.failure(ServerProperty.OPEN_METEO_ELEVATION_ENABLED, ServerProperty.OPEN_METEO_ELEVATION_FAILURE));
 		// Get all the base settings as well
 		result.setColorsCharts(PropertyWatcher.getPropertyList(ServerProperty.COLORS_CHART, String.class))
 			  .setColorsTemplate(PropertyWatcher.getPropertyList(ServerProperty.COLORS_TEMPLATE, String.class))
@@ -245,6 +253,10 @@ public class SettingsResource
 		PropertyWatcher.set(ServerProperty.GDAL_URL, gdalUrl);
 		PropertyWatcher.set(ServerProperty.GDAL_TOKEN, gdalToken);
 		PropertyWatcher.setDouble(ServerProperty.GDAL_MAX_FILE_SIZE, config.getGdalMaxFileSize() != null && config.getGdalMaxFileSize() > 0 ? config.getGdalMaxFileSize() : null);
+		// COUSIN: the place of a point of a map (Nominatim)
+		CousinExternalService.saved(ServerProperty.NOMINATIM_ENABLED, ServerProperty.NOMINATIM_FAILURE, config.getNominatimEnabled());
+		// COUSIN: the elevation of a point of a map (Open-Meteo)
+		CousinExternalService.saved(ServerProperty.OPEN_METEO_ELEVATION_ENABLED, ServerProperty.OPEN_METEO_ELEVATION_FAILURE, config.getOpenMeteoElevationEnabled());
 		PropertyWatcher.setBoolean(ServerProperty.GATEKEEPER_REGISTRATION_REQUIRES_APPROVAL, config.getGatekeeperRegistrationRequiresApproval());
 		PropertyWatcher.setBoolean(ServerProperty.PDCI_ENABLED, config.getPdciEnabled());
 		PropertyWatcher.setPropertyList(ServerProperty.COLORS_CHART, config.getColorsCharts());

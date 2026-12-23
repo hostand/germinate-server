@@ -32,4 +32,7 @@ public class ClientAdminConfiguration extends ClientConfiguration
 	private String  gdalUrl;
 	private String  gdalToken;
 	private Double  gdalMaxFileSize;
+	// COUSIN: why a service of the map points switched itself off ("date|kind|detail"), null when none
+	private String  nominatimFailure;
+	private String  openMeteoElevationFailure;
 }
